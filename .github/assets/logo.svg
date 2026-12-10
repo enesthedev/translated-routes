@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Translated Routes logo</title>
+  <rect width="256" height="256" rx="56" fill="#0F766E"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 196V150C128 124 84 118 84 86"/>
+    <path d="M128 150C128 124 172 118 172 86"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="84" cy="70" r="22"/>
+    <circle cx="172" cy="70" r="22"/>
+  </g>
+</svg>
