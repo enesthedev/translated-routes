@@ -89,21 +89,7 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
         });
 
         Router::macro('translateGroup', function (array $attributes, Closure|array|string $routes) {
-            /** @var Router $this */
-            // Holding the objects (not just ids) keeps replaced routes alive, so their ids are not reused.
-            $before = [];
-            foreach ($this->getRoutes()->getRoutes() as $route) {
-                $before[spl_object_id($route)] = $route;
-            }
-
-            $this->group($attributes, $routes);
-
-            $translator = app(TranslatedRoutes::class);
-            foreach ($this->getRoutes()->getRoutes() as $route) {
-                if (! isset($before[spl_object_id($route)])) {
-                    $translator->localize($route);
-                }
-            }
+            app(TranslatedRoutes::class)->group($attributes, $routes);
         });
     }
 }

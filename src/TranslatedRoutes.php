@@ -2,6 +2,7 @@
 
 namespace Enes\TranslatedRoutes;
 
+use Closure;
 use Enes\TranslatedRoutes\Http\RedirectToTranslation;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
@@ -20,9 +21,10 @@ class TranslatedRoutes
 
     public const ACTION_PREFIX = 'translation_prefix';
 
-    public const ACTION_NAME = 'translation_name';
-
     public const ACTION_REDIRECT = 'translation_redirect';
+
+    /** Set by ->translate() and translateGroup() until the route is expanded. */
+    protected const ACTION_PENDING = 'translation_pending';
 
     /** @var array<string, array<array-key, mixed>> */
     protected array $loaded = [];
@@ -30,8 +32,13 @@ class TranslatedRoutes
     /** @var array<array-key, mixed>|null */
     protected ?array $singleFile = null;
 
-    /** @var list<Route> */
-    protected array $pending = [];
+    protected bool $pending = false;
+
+    /** @var array<string, array<string, string|null>> find() results per locale and key. */
+    protected array $found = [];
+
+    /** @var array<string, list<array{string, string}>> [regex, translation] of the * keys, per locale. */
+    protected array $wildcards = [];
 
     protected bool $deferring = false;
 
@@ -102,31 +109,47 @@ class TranslatedRoutes
 
     protected function find(string $key, ?string $locale): ?string
     {
-        $routes = $this->routes($locale ?? App::getLocale());
+        $locale ??= App::getLocale();
 
-        if (isset($routes[$key]) && ($current = self::current($routes[$key])) !== null) {
-            return $current;
+        if (isset($this->found[$locale]) && array_key_exists($key, $this->found[$locale])) {
+            return $this->found[$locale][$key];
         }
 
-        foreach ($routes as $pattern => $value) {
-            $pattern = (string) $pattern;
-            $translation = self::current($value);
+        $routes = $this->routes($locale);
 
-            if ($translation === null || ! str_contains($pattern, '*')) {
-                continue;
-            }
+        if (isset($routes[$key]) && ($current = self::current($routes[$key])) !== null) {
+            return $this->found[$locale][$key] = $current;
+        }
 
-            // Each * matches exactly one path segment.
-            $regex = '#^'.str_replace('\*', '([^/]+)', preg_quote($pattern, '#')).'$#';
-
+        foreach ($this->wildcards[$locale] ??= $this->compileWildcards($routes) as [$regex, $translation]) {
             if (preg_match($regex, $key, $matches)) {
                 array_shift($matches);
 
-                return preg_replace_callback('/\*/', fn () => array_shift($matches) ?? '*', $translation) ?? $translation;
+                return $this->found[$locale][$key] = preg_replace_callback('/\*/', fn () => array_shift($matches) ?? '*', $translation) ?? $translation;
             }
         }
 
-        return null;
+        return $this->found[$locale][$key] = null;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $routes
+     * @return list<array{string, string}>
+     */
+    protected function compileWildcards(array $routes): array
+    {
+        $wildcards = [];
+
+        foreach ($routes as $pattern => $value) {
+            $translation = self::current($value);
+
+            if ($translation !== null && str_contains((string) $pattern, '*')) {
+                // Each * matches exactly one path segment.
+                $wildcards[] = ['#^'.str_replace('\*', '([^/]+)', preg_quote((string) $pattern, '#')).'$#', $translation];
+            }
+        }
+
+        return $wildcards;
     }
 
     /*
@@ -142,13 +165,25 @@ class TranslatedRoutes
      */
     public function localize(Route $route): Route
     {
-        if ($this->deferring) {
-            $this->pending[] = $route;
-        } else {
-            $this->expand($route);
-        }
+        $route->setAction([...$route->getAction(), self::ACTION_PENDING => '1']);
+        $this->pending = true;
+        $this->expandUnlessDeferring();
 
         return $route;
+    }
+
+    /**
+     * Route::group() whose routes are all localized.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  Closure|array<array-key, mixed>|string  $routes
+     */
+    public function group(array $attributes, Closure|array|string $routes): void
+    {
+        // Unknown group attributes end up in every route's action, nested groups included.
+        $this->router()->group([...$attributes, self::ACTION_PENDING => '1'], $routes);
+        $this->pending = true;
+        $this->expandUnlessDeferring();
     }
 
     /**
@@ -159,36 +194,96 @@ class TranslatedRoutes
         $this->deferring = true;
     }
 
+    /**
+     * Expand every route marked for translation, then rebuild the route collection once:
+     * setUri() does not move a route inside RouteCollection, and rebuilding is O(routes).
+     */
     public function expandPending(): void
     {
         $this->deferring = false;
-        $pending = $this->pending;
-        $this->pending = [];
 
-        $live = [];
-        foreach ($this->router()->getRoutes()->getRoutes() as $route) {
-            $live[spl_object_id($route)] = true;
+        if (! $this->pending) {
+            return;
         }
 
-        foreach ($pending as $route) {
-            // A route replaced by a later one with the same method and URI is gone: skip it.
-            if (isset($live[spl_object_id($route)])) {
-                $this->expand($route);
+        $this->pending = false;
+        $all = [];
+        $expanded = false;
+
+        // A route replaced by a later one with the same method and URI is no longer listed here.
+        foreach ($this->router()->getRoutes()->getRoutes() as $route) {
+            $action = $route->getAction();
+
+            if (! isset($action[self::ACTION_PENDING])) {
+                $all[] = $route;
+
+                continue;
             }
+
+            unset($action[self::ACTION_PENDING]);
+            $route->setAction($action);
+            $routes = $this->expand($route);
+            $expanded = $expanded || $routes !== [];
+            // The copies take the original's place, so declaration order (catch-alls last) still holds.
+            array_push($all, ...($routes ?: [$route]));
+        }
+
+        if (! $expanded) {
+            return;
+        }
+
+        $collection = new RouteCollection;
+        foreach ($all as $route) {
+            $collection->add($route);
+        }
+
+        $this->router()->setRoutes($collection);
+    }
+
+    /**
+     * An unprefixed route starting with a parameter ("{category}/{slug}", fallbacks) would
+     * also match "/tr/...": keep that parameter from matching a locale prefix.
+     *
+     * @param  list<string>  $locales
+     */
+    protected function keepOutOfLocalePrefixes(Route $route, string $locale, array $locales): void
+    {
+        if ($this->localePrefix($locale) !== '' || ! preg_match('#^\{(\w+)\??\}#', $route->uri(), $match)) {
+            return;
+        }
+
+        $others = array_map(fn ($l) => preg_quote($l, '#'), array_diff($locales, [$locale]));
+
+        if ($others !== []) {
+            $route->where($match[1], '(?!(?:'.implode('|', $others).')(?:/|$))(?:'.($route->wheres[$match[1]] ?? '[^/]+').')');
         }
     }
 
-    protected function expand(Route $route): void
+    protected function expandUnlessDeferring(): void
+    {
+        if (! $this->deferring) {
+            $this->expandPending();
+        }
+    }
+
+    /**
+     * The route in its first locale, plus a copy per other locale and the redirects
+     * from previous URIs. Empty when there is nothing to do.
+     *
+     * @return list<Route>
+     */
+    protected function expand(Route $route): array
     {
         $locales = $this->locales();
 
         if ($locales === [] || $route->getAction(self::ACTION_LOCALE) !== null) {
-            return;
+            return [];
         }
 
         $prefix = trim((string) $route->getPrefix(), '/');
         $key = $this->stripPrefix($route->uri(), $prefix);
         $name = $route->getName();
+        $routes = [];
 
         foreach ($locales as $i => $locale) {
             $localized = $i === 0 ? $route : clone $route;
@@ -197,7 +292,6 @@ class TranslatedRoutes
                 self::ACTION_KEY => $key,
                 self::ACTION_LOCALE => $locale,
                 self::ACTION_PREFIX => $prefix,
-                self::ACTION_NAME => $name,
             ]);
 
             if ($name !== null) {
@@ -206,29 +300,21 @@ class TranslatedRoutes
 
             $localized->setAction($action);
             $localized->setUri($this->uriFor($key, $prefix, $locale));
-
-            $i === 0 ? $this->refile($localized) : $this->router()->getRoutes()->add($localized);
+            $this->keepOutOfLocalePrefixes($localized, $locale, $locales);
+            $routes[] = $localized;
 
             if (in_array('GET', $localized->methods(), true)) {
                 foreach ($this->previous($key, $locale) as $old) {
-                    $this->addRedirect($this->join($this->localePrefix($locale), $prefix, $old), $localized->uri());
+                    $routes[] = $this->router()->newRoute(['GET', 'HEAD'], $this->join($this->localePrefix($locale), $prefix, $old), [
+                        'uses' => RedirectToTranslation::class.'@__invoke',
+                        'controller' => RedirectToTranslation::class.'@__invoke',
+                        self::ACTION_REDIRECT => $localized->uri(),
+                    ]);
                 }
             }
         }
-    }
 
-    protected function addRedirect(string $from, string $to): void
-    {
-        $action = RedirectToTranslation::class.'@__invoke';
-
-        $route = new Route(['GET', 'HEAD'], $from, [
-            'uses' => $action,
-            'controller' => $action,
-            self::ACTION_REDIRECT => $to,
-        ]);
-
-        $route->setRouter($this->router())->setContainer(app());
-        $this->router()->getRoutes()->add($route);
+        return $routes;
     }
 
     /*
@@ -289,8 +375,8 @@ class TranslatedRoutes
             $tags[] = $this->link($locale, $url);
         }
 
-        if (isset($alternates[$this->defaultLocale()])) {
-            $tags[] = $this->link('x-default', $alternates[$this->defaultLocale()]);
+        if ($default = $alternates[$this->defaultLocale()] ?? null) {
+            $tags[] = $this->link('x-default', $default);
         }
 
         return new HtmlString(implode("\n", $tags));
@@ -378,6 +464,8 @@ class TranslatedRoutes
     {
         $this->loaded = [];
         $this->singleFile = null;
+        $this->found = [];
+        $this->wildcards = [];
     }
 
     /*
@@ -443,42 +531,5 @@ class TranslatedRoutes
     protected function router(): Router
     {
         return app('router');
-    }
-
-    /**
-     * setUri() does not move the route inside the RouteCollection: it stays filed under the
-     * old URI and name, so a later route with that URI would silently replace it. Re-file it.
-     */
-    protected function refile(Route $route): void
-    {
-        $routes = $this->router()->getRoutes();
-
-        if (! $routes instanceof RouteCollection) {
-            return;
-        }
-
-        // ponytail: reaches into RouteCollection's protected arrays by identity, not by name,
-        // so it survives the Laravel 12 -> 13 layout change; O(routes) per translated route.
-        (function () use ($route) {
-            foreach (get_object_vars($this) as $property => $entries) {
-                if (! is_array($entries)) {
-                    continue;
-                }
-
-                foreach ($entries as $key => $entry) {
-                    if ($entry === $route) {
-                        unset($this->{$property}[$key]);
-                    } elseif (is_array($entry)) {
-                        foreach ($entry as $innerKey => $inner) {
-                            if ($inner === $route) {
-                                unset($this->{$property}[$key][$innerKey]);
-                            }
-                        }
-                    }
-                }
-            }
-
-            $this->add($route);
-        })->call($routes);
     }
 }

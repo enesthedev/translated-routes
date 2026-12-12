@@ -187,9 +187,23 @@ That registers:
 | `/products/{category}/{id}`, `/tr/urunler/{category}/{id}` | `products.show.en`, `products.show.tr` |
 | `/account/settings`, `/tr/account/ayarlar` | `account.settings.en`, `account.settings.tr` |
 
-Group prefixes are kept as written and come after the locale prefix. Methods after `->translate()` (`->name()`, `->middleware()`, `->where()`) still apply to every locale, because the copies are made once all route files are loaded.
+Group prefixes are kept as written and come after the locale prefix. In route files, methods after `->translate()` (`->name()`, `->middleware()`, `->where()`) still apply to every locale, because the copies are made once all route files are loaded. Routes registered after the app has booted (in a test, say) are copied right away, so call `->translate()` last there.
 
-`Route::middleware(...)->translate()` is not available: Laravel's route registrar does not accept macros. Use `translateGroup()`.
+The copies keep the original route's place, so declaration order works as usual: a catch-all like `Route::get('{page}', ...)` declared after your translated routes does not swallow them. With the default locale unprefixed, a translated route that starts with a parameter (`{category}/{slug}`) never takes `/tr/...` for itself: its first parameter skips the other locale codes. `Route::fallback(...)->translate()` gives each locale its own fallback, so a 404 under `/tr/` renders in Turkish.
+
+`Route::middleware(...)->translate()` and `Route::resource(...)->translate()` are not available: Laravel's route registrar and pending resource do not accept macros. Use `translateGroup()`, with a wildcard key covering the resource's URIs if you like (`'photos/*' => 'fotograflar/*'`, plus `'photos'` and `'photos/*/edit'`).
+
+#### Route names
+
+Each locale has its own name, and the bare name no longer exists as a route:
+
+```php
+request()->routeIs('about.*');     // true on /about-us and /tr/hakkimizda; routeIs('about') is false
+Route::currentRouteName();         // 'about.tr'
+Route::has('about.en');            // Route::has('about') is false
+```
+
+Starter-kit checks like `@if (Route::has('login'))` need the suffixed name once `login` is translated.
 
 ### 4. Link to the routes
 
@@ -204,7 +218,7 @@ localized_route('products.show', ['phones', 42], 'tr'); // /tr/urunler/phones/42
 
 ### The locale comes from the URL
 
-When a request matches a localized route, the package calls `App::setLocale()` before any route middleware or controller runs. `__()`, validation messages, `Carbon` dates, everything Laravel localizes follows. Routes you did not translate leave the locale alone.
+When a request matches a localized route, the package calls `App::setLocale()` before any route middleware or controller runs. `__()`, validation messages, `Carbon` dates, everything Laravel localizes follows. Routes you did not translate leave the locale alone, so they run in `app.locale`: an API call from a `/tr` page, or a 404 under `/tr/` with no translated fallback (see above), is not Turkish unless you set the locale yourself.
 
 ### The home page
 
@@ -394,6 +408,7 @@ Version 4 changes the model: instead of translating each route into the locale t
 - **`*` matches one segment.** Add `'docs/*/*'` if you relied on `'docs/*'` matching deeper paths.
 - **Removed:** the cache layer (`cache_enabled`, `cache_ttl`, `clearCache()`, `translated-routes:clear`) and `translated-routes:profile`. Translation files are read once per process.
 - **`non_localized_url()`** removes only a leading locale segment.
+- **`routeIs('about')` and `Route::has('about')` are false**; use `routeIs('about.*')` and `Route::has('about.en')`.
 
 ## Development
 

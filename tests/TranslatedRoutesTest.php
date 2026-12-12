@@ -172,6 +172,50 @@ describe('Route::translateGroup()', function () {
         $this->get('/tr/chain-b')->assertOk();
         $this->get('/tr/chain-c')->assertNotFound();
     });
+
+    it('localizes nested groups and leaves routes outside the group alone', function () {
+        Route::get('about', fn () => 'plain');
+
+        Route::translateGroup(['prefix' => 'app'], function () {
+            Route::translateGroup([], function () {
+                Route::get('settings', fn () => 'nested')->name('settings');
+            });
+        });
+
+        $this->get('/tr/app/ayarlar')->assertOk()->assertSee('nested');
+        $this->get('/about')->assertOk()->assertSee('plain');
+        $this->get('/tr/hakkimizda')->assertNotFound();
+        expect(Route::getRoutes()->getByName('settings.tr')?->getAction())->not->toHaveKey('translation_pending');
+    });
+
+    it('keeps declaration order, so a later catch-all does not swallow translated routes', function () {
+        TranslatedRoutes::defer();
+        Route::get('about', fn () => 'about')->translate();
+        Route::get('{page}', fn (string $page) => "page {$page}");
+        TranslatedRoutes::expandPending();
+
+        $this->get('/about-us')->assertOk()->assertContent('about');
+        $this->get('/tr/hakkimizda')->assertOk()->assertContent('about');
+        $this->get('/other')->assertContent('page other');
+    });
+});
+
+describe('unprefixed default locale', function () {
+    it('does not let a route starting with a parameter match another locale prefix', function () {
+        Route::get('{category}/{slug}', fn () => 'post '.App::getLocale())->translate();
+        Route::get('about', fn () => 'about '.App::getLocale())->translate();
+
+        $this->get('/tr/hakkimizda')->assertContent('about tr');
+        $this->get('/news/hello')->assertContent('post en');
+        $this->get('/tr/news/hello')->assertContent('post tr');
+    });
+
+    it('serves a translated fallback in the locale of the URL', function () {
+        Route::fallback(fn () => response('missing '.App::getLocale(), 404))->translate();
+
+        $this->get('/tr/nope/x')->assertNotFound()->assertContent('missing tr');
+        $this->get('/nope/x')->assertNotFound()->assertContent('missing en');
+    });
 });
 
 describe('previous URIs', function () {
@@ -237,6 +281,7 @@ describe('URLs in other locales', function () {
     });
 
     it('still works after the routes are compiled for route:cache', function () {
+        Route::get('{category}/{slug}', fn () => 'post '.app()->getLocale())->translate();
         Route::get('about', fn () => app()->getLocale())->name('about')->translate();
 
         $router = app('router');
@@ -246,6 +291,7 @@ describe('URLs in other locales', function () {
             ->and(localized_route('about', [], 'tr', false))->toBe('/tr/hakkimizda');
         $this->get('/tr/hakkimizda')->assertSee('tr');
         $this->get('/tr/hakkinda')->assertRedirect('http://localhost/tr/hakkimizda');
+        $this->get('/news/hello')->assertContent('post en');
     });
 });
 

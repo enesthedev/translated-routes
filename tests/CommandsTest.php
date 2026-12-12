@@ -49,6 +49,20 @@ describe('translated-routes:validate', function () {
             ->assertFailed();
     });
 
+    it('reports two keys that translate to the same URI, and skips the home page', function () {
+        $dir = scratchDir();
+        File::put("{$dir}/routes.php", "<?php return ['en' => ['contact' => 'contact', 'settings' => 'settings'], 'tr' => ['contact' => 'iletisim', 'settings' => 'iletisim']];");
+        app()->useLangPath($dir);
+        Route::get('/', fn () => 'home')->translate();
+        Route::get('contact', fn () => 'ok')->translate();
+        Route::get('settings', fn () => 'ok')->translate();
+
+        $this->artisan('translated-routes:validate')
+            ->expectsOutputToContain("[tr] 'contact' and 'settings' translate to the same URI 'iletisim'.")
+            ->doesntExpectOutputToContain("route '/' has no translation")
+            ->assertFailed();
+    });
+
     it('passes when every locale has every key', function () {
         app()->useLangPath(__DIR__.'/fixtures/single');
         Route::get('about', fn () => 'ok')->translate();

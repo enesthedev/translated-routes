@@ -97,4 +97,9 @@ Wayfinder: localized routes are ordinary named routes; `about.tr` is exported as
 - `route:cache` works; translations are read when routes register, so re-run `route:cache` after changing lang route files.
 - Do not hard-code `/tr/...` paths or add a locale `{locale}` route parameter; the package creates the prefixes.
 - Previous-URI redirects exist only for GET routes.
+- The bare route name does not exist: use `request()->routeIs('about.*')` and `Route::has('about.en')`; `route('about')` still works.
+- `Route::resource()->translate()` and `Route::middleware()->translate()` do not exist; wrap them in `Route::translateGroup()`.
+- Translated copies keep the original route's position: declare catch-alls (`{page}`) after translated routes as usual. Use `Route::fallback(...)->translate()` for localized 404s.
+- Two keys translating to the same URI in a locale collide; `translated-routes:validate` reports it.
+- `alternates()` drops the query string (right for hreflang). Append `request()->getQueryString()` for a language switcher if needed.
 - Feature tests: request the real URLs (`$this->get('/tr/hakkimizda')`), and assert on names like `about.tr`.

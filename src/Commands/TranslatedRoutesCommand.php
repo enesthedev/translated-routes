@@ -2,6 +2,7 @@
 
 namespace Enes\TranslatedRoutes\Commands;
 
+use Enes\TranslatedRoutes\TranslatedRoutes;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\File;
@@ -26,9 +27,9 @@ class TranslatedRoutesCommand extends Command
         ],
     ];
 
-    public function handle(): int
+    public function handle(TranslatedRoutes $translator): int
     {
-        $locales = array_keys(config('translated-routes.supported_locales', []));
+        $locales = $translator->locales();
 
         if ($locales === []) {
             $this->error('No supported locales found in config/translated-routes.php.');

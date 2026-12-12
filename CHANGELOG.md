@@ -13,6 +13,8 @@ Localized URLs on top of Laravel's own localization, with no other dependency. S
 - `route('about')` resolves to the current locale's route.
 - `->translate()` is expanded after all route files load, so `->name()` and `->middleware()` may follow it.
 - Translation keys are the URI without group prefixes.
+- Localized copies keep the original route's position, so catch-alls declared later do not swallow them. With the default locale unprefixed, a route starting with a parameter does not match other locales' prefixes, and a translated fallback serves each locale.
+- Routes are expanded in one pass and the route collection is rebuilt once: boot time grows linearly with the number of routes.
 - PHP 8.3+ and Laravel 12 or 13.
 
 ### Added
@@ -25,7 +27,8 @@ Localized URLs on top of Laravel's own localization, with no other dependency. S
 - `alternates` in the Inertia `locale` prop, for language switchers.
 - `default_locale` and `hide_default_locale` config.
 - `TranslatedRoutes::has()`, `previous()`, `all()`, `locales()`, `defaultLocale()`, `flush()`.
-- 54 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
+- `translated-routes:validate` reports two keys that translate to the same URI, and skips `/` and fallback routes.
+- 59 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
 
 ### Fixed
 

@@ -59,7 +59,7 @@ class Sitemap
     /**
      * @param  array<string, mixed>  $parameters
      */
-    public function addRoute(Route $route, array $parameters = [], DateTimeInterface|string|null $lastmod = null): static
+    protected function addRoute(Route $route, array $parameters = [], DateTimeInterface|string|null $lastmod = null): static
     {
         $alternates = $this->translator->alternates($route, $parameters);
 

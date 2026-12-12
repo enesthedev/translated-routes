@@ -38,7 +38,7 @@ class ValidateTranslatedRoutes extends Command
         }
 
         // 2. Every key must exist in every locale.
-        $allKeys = array_unique(array_merge(...array_map(fn ($r) => array_map('strval', array_keys($r)), array_values($translations))));
+        $allKeys = array_map('strval', array_keys(array_replace([], ...array_values($translations))));
         foreach ($translations as $locale => $routes) {
             foreach ($allKeys as $key) {
                 if (! array_key_exists($key, $routes)) {
@@ -47,21 +47,34 @@ class ValidateTranslatedRoutes extends Command
             }
         }
 
-        // 3. Every translated route needs a translation (exact or wildcard) in every locale.
+        // 3. Every translated route needs a translation (exact or wildcard) in every locale,
+        //    and two keys must not end up on the same URI. "/" and fallbacks keep their key.
         $usedKeys = [];
+        $targets = [];
         foreach ($router->getRoutes()->getRoutes() as $route) {
             $key = $route->getAction(TranslatedRoutes::ACTION_KEY);
 
-            if (is_string($key)) {
-                $usedKeys[$key] = true;
+            if (! is_string($key) || $route->isFallback || $key === '/' || isset($usedKeys[$key])) {
+                continue;
             }
-        }
 
-        foreach (array_keys($usedKeys) as $key) {
+            $usedKeys[$key] = true;
+            $prefix = (string) $route->getAction(TranslatedRoutes::ACTION_PREFIX);
+
             foreach (array_keys($translations) as $locale) {
                 if (! $translator->has($key, $locale)) {
                     $errors[] = "[{$locale}] route '{$key}' has no translation.";
+
+                    continue;
                 }
+
+                $target = $locale.' '.implode('|', $route->methods()).' '.$route->getDomain().$prefix.'/'.$translator->translate($key, $locale);
+
+                if (isset($targets[$target])) {
+                    $errors[] = "[{$locale}] '{$targets[$target]}' and '{$key}' translate to the same URI '{$translator->translate($key, $locale)}'.";
+                }
+
+                $targets[$target] ??= $key;
             }
         }
 
