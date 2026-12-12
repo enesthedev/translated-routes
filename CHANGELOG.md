@@ -2,7 +2,7 @@
 
 All notable changes to `translated-routes` will be documented in this file.
 
-## 4.0.0 - Unreleased
+## 4.0.0 - 2026-12-12
 
 Localized URLs on top of Laravel's own localization, with no other dependency. See "Upgrading from 3.x" in the README.
 
