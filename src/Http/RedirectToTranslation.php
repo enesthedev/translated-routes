@@ -19,7 +19,7 @@ class RedirectToTranslation
         $route = $request->route();
         $target = new Route(['GET'], (string) $route->getAction(TranslatedRoutes::ACTION_REDIRECT), []);
 
-        $url = URL::toRoute($target, $route->parameters(), true);
+        $url = URL::toRoute($target, TranslatedRoutes::uriParameters($route), true);
         $query = $request->getQueryString();
 
         return new RedirectResponse($query ? "{$url}?{$query}" : $url, 301);

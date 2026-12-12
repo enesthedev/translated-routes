@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static string localizedRoute(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true)
  * @method static array<string, string> alternates(?\Illuminate\Routing\Route $route = null, ?array<string, mixed> $parameters = null, bool $absolute = true)
  * @method static \Illuminate\Support\HtmlString hreflang()
+ * @method static array<string, mixed> uriParameters(\Illuminate\Routing\Route $route)
  * @method static list<string> locales()
  * @method static string defaultLocale()
  * @method static array<string, array<array-key, mixed>> all()

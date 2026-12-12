@@ -2,6 +2,12 @@
 
 All notable changes to `translated-routes` will be documented in this file.
 
+## 4.0.1 - 2026-12-12
+
+### Fixed
+
+- `alternates()`, `@hreflang` and the Inertia `locale.alternates` prop added route defaults that are not URI parameters to the URL as a query string, for example `?component=Welcome` on `Route::inertia()` pages. The previous-URI 301 redirect had the same problem. Only the route's URI parameters are used now. Sitemaps were not affected.
+
 ## 4.0.0 - 2026-12-12
 
 Localized URLs on top of Laravel's own localization, with no other dependency. See "Upgrading from 3.x" in the README.

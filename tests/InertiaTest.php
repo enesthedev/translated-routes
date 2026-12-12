@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use Inertia\ServiceProvider;
 
 beforeEach(function () {
     if (! class_exists(Inertia::class)) {
@@ -37,4 +38,17 @@ it('sends the locale list once, not on every navigation', function () {
 it('skips the locale data on partial reloads that do not ask for it', function () {
     inertiaGet('/tr/hakkimizda', ['X-Inertia-Partial-Component' => 'About', 'X-Inertia-Partial-Data' => 'other'])
         ->assertJsonMissingPath('props.locale');
+});
+
+it('does not put the Inertia component in the alternate URLs', function () {
+    app()->register(ServiceProvider::class); // registers the Route::inertia() macro
+
+    Route::middleware('share-inertia-locale')->group(function () {
+        Route::inertia('settings', 'Settings')->name('settings')->translate();
+    });
+
+    inertiaGet('/tr/ayarlar')->assertJsonPath('props.locale.alternates', [
+        'en' => 'http://localhost/settings',
+        'tr' => 'http://localhost/tr/ayarlar',
+    ]);
 });

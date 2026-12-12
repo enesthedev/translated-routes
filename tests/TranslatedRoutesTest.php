@@ -1,6 +1,7 @@
 <?php
 
 use Enes\TranslatedRoutes\Facades\TranslatedRoutes;
+use Enes\TranslatedRoutes\Sitemap;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Blade;
@@ -340,4 +341,20 @@ it('describes the locales, with the alternates of the current page', function ()
             'tr' => 'http://localhost/tr/hakkimizda',
         ],
     ]);
+});
+
+it('keeps route defaults that are not URI parameters out of alternates, hreflang, redirects and the sitemap', function () {
+    // Route::inertia() and Route::view() store their component or view as route defaults.
+    Route::get('about', fn () => TranslatedRoutes::alternates(absolute: false))
+        ->defaults('component', 'Welcome')->name('about')->translate();
+    Route::get('blog/{slug}', fn () => (string) TranslatedRoutes::hreflang())
+        ->defaults('component', 'Post')->name('blog.show')->translate();
+
+    $this->get('/tr/hakkimizda')->assertExactJson(['en' => '/about-us', 'tr' => '/tr/hakkimizda']);
+    expect($this->get('/tr/gunluk/hello')->getContent())
+        ->toContain('href="http://localhost/blog/hello"')
+        ->not->toContain('component');
+    $this->get('/tr/yazilar/hello?page=2')->assertRedirect('http://localhost/tr/gunluk/hello?page=2');
+    expect(Sitemap::make()->addTranslatedRoutes()->add('blog.show', ['slug' => 'hello'])->toXml())
+        ->not->toContain('component');
 });

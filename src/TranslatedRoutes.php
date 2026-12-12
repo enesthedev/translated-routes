@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\URL;
@@ -354,7 +355,7 @@ class TranslatedRoutes
             return [];
         }
 
-        $parameters ??= $route->hasParameters() ? $route->parameters() : [];
+        $parameters ??= self::uriParameters($route);
         $prefix = (string) $route->getAction(self::ACTION_PREFIX);
         $urls = [];
 
@@ -364,6 +365,17 @@ class TranslatedRoutes
         }
 
         return $urls;
+    }
+
+    /**
+     * The route's URI parameters. parameters() also holds defaults that are not in the URI
+     * (Route::inertia()'s component, Route::view()'s view), which would become a query string.
+     *
+     * @return array<string, mixed>
+     */
+    public static function uriParameters(Route $route): array
+    {
+        return $route->hasParameters() ? Arr::only($route->parameters(), $route->parameterNames()) : [];
     }
 
     /**
