@@ -14,6 +14,13 @@ it('keeps a missing-route resolver another package set before it (Folio)', funct
         ->and(route('about', absolute: false))->toBe('/about-us');
 });
 
+it('still boots and resolves localized names when Laravel no longer has the resolver property', function () {
+    $previous = Closure::bind(fn (object $url) => static::previousResolver($url), null, TranslatedRoutesServiceProvider::class);
+
+    expect($previous(new stdClass))->toBeNull()
+        ->and($previous(app('url')))->toBeCallable();
+});
+
 it('gives the page URLs, not the update route, on a Livewire update request', function () {
     Route::get('about', fn () => 'ok')->translate();
     Route::post('livewire-test/update', fn () => TranslatedRoutes::alternates(absolute: false));

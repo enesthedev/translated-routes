@@ -65,3 +65,31 @@ jobs:
 
       - name: Execute tests
         run: vendor/bin/pest --ci
+
+  # Laravel's development branch: catches framework changes (such as the URL generator
+  # internals the route() fallback relies on) before they are released. Not required to pass.
+  laravel-next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    name: P8.4 - Laravel dev-master
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          coverage: none
+
+      - name: Install dependencies
+        run: |
+          composer config minimum-stability dev
+          composer config prefer-stable true
+          composer require "laravel/framework:dev-master" "orchestra/testbench:12.x-dev" --dev --no-interaction --no-update
+          composer update --prefer-dist --no-interaction
+
+      - name: Execute tests
+        run: vendor/bin/pest --ci

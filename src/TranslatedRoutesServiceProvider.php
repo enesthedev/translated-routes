@@ -72,8 +72,7 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
             /** @var UrlGenerator $url */
             $url = $this->app->make('url');
 
-            // ponytail: reads a protected property; Laravel has no getter for the resolver.
-            $previous = (fn () => $this->missingNamedRouteResolver)->call($url);
+            $previous = static::previousResolver($url);
 
             $url->resolveMissingNamedRoutesUsing(function (string $name, mixed $parameters, bool $absolute) use ($url, $previous) {
                 $localized = $name.'.'.App::getLocale();
@@ -82,7 +81,7 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
                     return $url->route($localized, $parameters, $absolute);
                 }
 
-                return is_callable($previous) ? $previous($name, $parameters, $absolute) : null;
+                return $previous ? $previous($name, $parameters, $absolute) : null;
             });
         });
 
@@ -91,6 +90,23 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
         });
 
         $this->app->make(Router::class)->aliasMiddleware('share-inertia-locale', ShareInertiaData::class);
+    }
+
+    /**
+     * The resolver set before ours, if Laravel still keeps it where we look. Laravel has no
+     * getter, so this reads a protected property; if that ever moves, route('about') keeps
+     * working and only the hand-off to the other package's resolver is lost. The laravel-next
+     * CI job runs the suite against Laravel's development branch to catch that early.
+     */
+    protected static function previousResolver(object $url): ?callable
+    {
+        if (! property_exists($url, 'missingNamedRouteResolver')) {
+            return null;
+        }
+
+        $resolver = (fn () => $this->missingNamedRouteResolver)->call($url);
+
+        return is_callable($resolver) ? $resolver : null;
     }
 
     protected function registerMacros(): void

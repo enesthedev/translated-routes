@@ -30,7 +30,8 @@ Localized URLs on top of Laravel's own localization, with no other dependency. S
 - `translated-routes:validate` reports two keys that translate to the same URI, and skips `/` and fallback routes.
 - `route('name')` keeps working with Folio installed: the package chains the missing-route resolver another package set instead of replacing it.
 - On Livewire update requests, `alternates()`, `@hreflang` and the Inertia props use the page's route.
-- 65 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
+- A CI job runs the suite against Laravel's development branch (not required to pass), to catch framework changes early.
+- 66 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
 
 ### Fixed
 
