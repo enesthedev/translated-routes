@@ -1,7 +1,9 @@
 name: PHPStan
 
 on:
+  pull_request:
   push:
+    branches: [main]
     paths:
       - '**.php'
       - 'phpstan.neon.dist'
