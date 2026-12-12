@@ -41,8 +41,9 @@ Alternative: one `lang/routes.php` returning `['en' => [...], 'tr' => [...]]`. W
 
 ```php
 Route::get('about', AboutController::class)->name('about')->translate();
+Route::get('blog/{slug}', [PostController::class, 'show'])->name('blog.show')->translate();
 
-Route::translateGroup(['middleware' => 'web', 'prefix' => 'account', 'as' => 'account.'], function () {
+Route::translateGroup(['middleware' => 'auth', 'prefix' => 'account', 'as' => 'account.'], function () {
     Route::get('settings', SettingsController::class)->name('settings');
 });
 ```
@@ -50,19 +51,19 @@ Route::translateGroup(['middleware' => 'web', 'prefix' => 'account', 'as' => 'ac
 Result for `en` (default) and `tr`: `GET /about-us` named `about.en`, `GET /tr/hakkimizda` named `about.tr`; `/account/settings` and `/tr/account/ayarlar`. The prefix `account` is not translated.
 
 - In route files the order of `->translate()` and `->name()` does not matter (expansion waits for boot). Routes registered after boot (e.g. inside a test) expand immediately: call `->name()` before `->translate()`.
-- Visiting a localized route sets `App::getLocale()` to its locale before middleware and controllers run.
+- Visiting a localized route sets `App::getLocale()` to its locale before route middleware and controllers run.
 
 ## URLs
 
 ```php
 route('about');                              // current locale's variant (about.{locale})
 localized_route('about', [], 'tr');          // https://app.test/tr/hakkimizda
-localized_route('blog', ['slug' => 'x'], 'en', absolute: false);
+localized_route('blog.show', ['slug' => 'x'], 'en', absolute: false);
 TranslatedRoutes::alternates();              // ['en' => url, 'tr' => url] for the current route, [] if not translated
 non_localized_url('/tr/about?x=1');          // '/about?x=1'
 ```
 
-Facade: `Enes\TranslatedRoutes\Facades\TranslatedRoutes` (`translate`, `has`, `previous`, `locales`, `defaultLocale`, `getLocaleData`, `alternates`, `hreflang`, `localizedRoute`).
+Facade: `Enes\TranslatedRoutes\Facades\TranslatedRoutes` (`translate`, `has`, `previous`, `locales`, `defaultLocale`, `getLocaleData`, `alternates`, `hreflang`, `localizedRoute`, `all`, `getSupportedLocales`, `flush`).
 
 ## SEO
 
@@ -72,10 +73,13 @@ Facade: `Enes\TranslatedRoutes\Facades\TranslatedRoutes` (`translate`, `has`, `p
 ```php
 use Enes\TranslatedRoutes\Sitemap;
 
-Sitemap::make()
-    ->addTranslatedRoutes()                          // every translated GET route without parameters
-    ->add('blog', ['slug' => $post->slug], $post->updated_at) // base name, no locale suffix
-    ->writeTo(public_path('sitemap.xml'));
+$sitemap = Sitemap::make()->addTranslatedRoutes();   // every parameterless translated page
+
+foreach (Post::all() as $post) {
+    $sitemap->add('blog.show', ['slug' => $post->slug], $post->updated_at); // name without the locale suffix
+}
+
+$sitemap->writeTo(public_path('sitemap.xml'));
 ```
 
 `add()` throws `InvalidArgumentException` for a name that is not a translated route. CLI: `php artisan translated-routes:sitemap [--output=public/sitemap.xml]` (parameterless pages only).
@@ -88,8 +92,10 @@ Wayfinder: localized routes are ordinary named routes; `about.tr` is exported as
 
 ## Commands
 
-- `translated-routes:validate`: non-string values, keys missing in a locale, translated routes without a translation (errors, exit 1), unused keys (warnings). Run it after editing lang route files and in CI.
+- `translated-routes:install`: creates `lang/{locale}/routes.php` per supported locale (asks before overwriting).
+- `translated-routes:validate`: values that are not a string or a list of strings, keys missing in a locale, translated routes without a translation, two keys with the same URI in a locale (errors, exit 1), unused keys (warnings). Run it after editing lang route files and in CI.
 - `translated-routes:list [--locale=tr]`
+- `translated-routes:sitemap [--output=...]`: parameterless translated GET routes, auth-only ones included; URLs use `APP_URL`.
 - `translated-routes:export --format=json|js|ts [--output=...]` (default `public/translations/routes.{format}`; current URIs only)
 
 ## Gotchas
@@ -97,8 +103,10 @@ Wayfinder: localized routes are ordinary named routes; `about.tr` is exported as
 - `route:cache` works; translations are read when routes register, so re-run `route:cache` after changing lang route files.
 - Do not hard-code `/tr/...` paths or add a locale `{locale}` route parameter; the package creates the prefixes.
 - Previous-URI redirects exist only for GET routes.
+- Home page: `Route::get('/', ...)->name('home')->translate()` serves `/` and `/tr` with no lang entry. For a browser-language redirect on `/`, set `hide_default_locale` to `false`, register `Route::get('home', ...)->name('home')->translate()` with `'home' => '/'` in every locale file, and redirect `/` to `localized_route('home', [], $request->getPreferredLanguage(TranslatedRoutes::locales()))`.
+- The locale comes only from the URL; there is no session, domain or `Accept-Language` detection.
 - The bare route name does not exist: use `request()->routeIs('about.*')` and `Route::has('about.en')`; `route('about')` still works.
-- `Route::resource()->translate()` and `Route::middleware()->translate()` do not exist; wrap them in `Route::translateGroup()`.
+- `Route::resource(...)->translate()` and `Route::middleware(...)->translate()` (no verb) do not exist; wrap them in `Route::translateGroup()`. A resource needs `'posts'`, `'posts/*'` (covers `create` and `{post}`) and `'posts/*/edit'` keys in every locale's file.
 - Translated copies keep the original route's position: declare catch-alls (`{page}`) after translated routes as usual. Use `Route::fallback(...)->translate()` for localized 404s.
 - Two keys translating to the same URI in a locale collide; `translated-routes:validate` reports it.
 - Octane: add `'lang'` to `octane.watch` (or `octane:reload`) after editing route translations.
