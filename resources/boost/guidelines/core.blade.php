@@ -11,6 +11,6 @@ Localized route URIs for Laravel 12/13 (`/about-us`, `/tr/hakkimizda`) from lang
 - The locale comes from the matched route (`App::setLocale` on `RouteMatched`). Do not add locale-detecting middleware for translated routes.
 - Group prefixes (`Route::prefix('admin')`) are not translated; only the route's own URI is.
 - Put `@hreflang` in the `<head>` of layouts for translated pages; use `TranslatedRoutes::alternates()` for a language switcher.
-- Inertia: add the `share-inertia-locale` middleware to the web group; pages get a `locale` prop (`current`, `default`, `supported`, `alternates`).
+- Inertia: add the `share-inertia-locale` middleware to the web group; pages get `locale` (`current`, `alternates`) and a once prop `locales` (`default`, `supported`).
 - After editing lang route files, run `php artisan translated-routes:validate`; with `route:cache` enabled, re-run `php artisan route:cache`.
 @endverbatim

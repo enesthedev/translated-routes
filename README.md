@@ -129,6 +129,8 @@ return [
 ];
 ```
 
+The default locale is the one without a prefix. With `app.locale` set to `en` you get `/about-us` and `/tr/hakkimizda`; set it (or `default_locale`) to `tr` and you get `/hakkimizda` and `/en/about-us`. It is read once at boot, so changing the locale per request does not move the prefix.
+
 ### 2. Write the translations
 
 A key is the route URI as you write it in the route definition, with its parameters and **without group prefixes**. A value is the URI in that locale.
@@ -304,7 +306,7 @@ The first item is the current URI, the rest are previous ones. Parameters and th
 
 ### Inertia
 
-The `share-inertia-locale` middleware shares a `locale` prop when `inertiajs/inertia-laravel` is installed:
+The `share-inertia-locale` middleware shares two props when `inertiajs/inertia-laravel` is installed:
 
 ```php
 Route::middleware(['web', 'share-inertia-locale'])->group(function () {
@@ -316,12 +318,16 @@ Route::middleware(['web', 'share-inertia-locale'])->group(function () {
 export interface PageProps {
   locale: {
     current: string;
-    default: string;
-    supported: Record<string, { code: string; name: string; native: string; active: boolean }>;
     alternates: Record<string, string>; // the current page in every locale
+  };
+  locales: {
+    default: string;
+    supported: { code: string; name: string; native: string }[];
   };
 }
 ```
+
+`locale` is lazy, so a partial reload that does not ask for it skips it. `locales` is the same on every page: on Inertia versions with once props it is sent on the first visit only and the client keeps it across navigations.
 
 `alternates` makes a language switcher a few lines:
 
@@ -329,12 +335,12 @@ export interface PageProps {
 import { Link, usePage } from '@inertiajs/react';
 
 export default function LanguageSwitcher() {
-  const { locale } = usePage<PageProps>().props;
+  const { locale, locales } = usePage<PageProps>().props;
 
   return (
     <nav className="flex gap-2">
-      {Object.values(locale.supported).map((lang) => (
-        <Link key={lang.code} href={locale.alternates[lang.code] ?? '/'} className={lang.active ? 'font-bold' : ''}>
+      {locales.supported.map((lang) => (
+        <Link key={lang.code} href={locale.alternates[lang.code] ?? '/'} className={lang.code === locale.current ? 'font-bold' : ''}>
           {lang.native}
         </Link>
       ))}
@@ -365,7 +371,7 @@ For a frontend that needs the raw translations rather than routes:
 php artisan translated-routes:export --format=ts --output=resources/js/translations/routes.ts
 ```
 
-JSON, JS and TypeScript are supported. The TypeScript file exports `RouteKey` and `Locale` types and a `getRoute(key, locale)` function. The output has no timestamp, so it can be committed.
+JSON, JS and TypeScript are supported. The TypeScript file exports `RouteKey` and `Locale` types and a `getRoute(key, locale)` function. `locale` defaults to `app.locale` at export time, so pass the page's locale (for example the Inertia `locale.current` prop) to get the visitor's language. The output has no timestamp, so it can be committed.
 
 ## Artisan commands
 

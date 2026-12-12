@@ -4,6 +4,7 @@ namespace Enes\TranslatedRoutes\Commands;
 
 use Enes\TranslatedRoutes\TranslatedRoutes;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\File;
 
 class ExportTranslatedRoutes extends Command
@@ -35,7 +36,8 @@ class ExportTranslatedRoutes extends Command
         );
 
         $json = json_encode($translations, self::FLAGS | JSON_PRETTY_PRINT);
-        $default = $this->literal($translator->defaultLocale());
+        // No request in the console: this is app.locale. Pass the page's locale at runtime.
+        $default = $this->literal(App::getLocale());
 
         $content = match ($format) {
             'json' => $json."\n",

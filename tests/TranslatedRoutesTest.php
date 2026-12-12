@@ -99,6 +99,18 @@ describe('->translate()', function () {
         $this->get('/about-us')->assertNotFound();
     });
 
+    it('drops the prefix of whichever locale is the default', function () {
+        config()->set('translated-routes.default_locale', 'tr');
+        app()->instance(Enes\TranslatedRoutes\TranslatedRoutes::class, new Enes\TranslatedRoutes\TranslatedRoutes);
+        TranslatedRoutes::clearResolvedInstances();
+        Route::get('about', fn () => App::getLocale())->translate();
+
+        $this->get('/hakkimizda')->assertContent('tr');
+        $this->get('/en/about-us')->assertContent('en');
+        $this->get('/tr/hakkimizda')->assertNotFound();
+        $this->get('/about-us')->assertNotFound();
+    });
+
     it('keeps group prefixes out of the key', function () {
         Route::prefix('admin')->group(function () {
             Route::get('settings', fn () => 'admin')->translate();

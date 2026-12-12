@@ -82,7 +82,7 @@ Sitemap::make()
 
 ## Inertia
 
-Add the `share-inertia-locale` middleware alias to the web group. Pages receive `locale`: `{ current, default, supported: { [code]: { code, name, native, active } }, alternates: { [code]: url } }`. Use `alternates` for the language switcher.
+Add the `share-inertia-locale` middleware alias to the web group. Pages receive `locale`: `{ current, alternates: { [code]: url } }` (lazy) and `locales`: `{ default, supported: [{ code, name, native }] }` (a once prop: sent on the first visit only). Build the language switcher from `locales.supported` and `locale.alternates`; mark the active one with `code === locale.current`.
 
 Wayfinder: localized routes are ordinary named routes; `about.tr` is exported as `tr` from `@/routes/about` (`import { en, tr } from '@/routes/about'`).
 

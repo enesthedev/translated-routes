@@ -24,11 +24,11 @@ Localized URLs on top of Laravel's own localization, with no other dependency. S
 - `@hreflang` Blade directive with `x-default`.
 - `Enes\TranslatedRoutes\Sitemap` and `translated-routes:sitemap`: XML sitemaps with hreflang alternates.
 - Previous URIs: `'about' => ['hakkimizda', 'hakkinda']` 301-redirects `/tr/hakkinda` to `/tr/hakkimizda`, keeping parameters and the query string.
-- `alternates` in the Inertia `locale` prop, for language switchers.
+- Inertia: `locale` (`current`, `alternates`, lazy) and `locales` (`default`, `supported`), a once prop sent on the first visit only. `alternates` drives language switchers.
 - `default_locale` and `hide_default_locale` config.
 - `TranslatedRoutes::has()`, `previous()`, `all()`, `locales()`, `defaultLocale()`, `flush()`.
 - `translated-routes:validate` reports two keys that translate to the same URI, and skips `/` and fallback routes.
-- 59 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
+- 63 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
 
 ### Fixed
 
