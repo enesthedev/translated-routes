@@ -5,7 +5,7 @@
 <h1 align="center">Translated Routes</h1>
 
 <p align="center">
-  Simple, elegant route translation for Laravel 11+.
+  Localized URLs for Laravel's own localization. Laravel 12 and 13, no other dependency.
 </p>
 
 <p align="center">
@@ -16,164 +16,104 @@
 <p align="center">
   <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
-  <a href="#configuration">Configuration</a> ·
-  <a href="#inertiajs">Inertia.js</a> ·
+  <a href="#seo-hreflang-sitemap-and-renamed-urls">SEO</a> ·
+  <a href="#frontend-inertia-wayfinder-ziggy">Frontend</a> ·
   <a href="#artisan-commands">Commands</a> ·
-  <a href="#development">Development</a>
+  <a href="#upgrading-from-3x">Upgrading</a>
 </p>
 
-Add `->translate()` to a route and its URI is replaced with the translation for the current locale. `/about` becomes `/about-us` in English and `/hakkimizda` in Turkish. Translations live in plain PHP files under `lang/`, and the package reads the locale from `App::getLocale()`, so it works with any locale management you already use.
+Laravel already translates your text with `__()` and `lang/` files. This package adds the missing part: the URLs. Mark a route with `->translate()` and it is served in every locale, `/about-us` in English and `/tr/hakkimizda` in Turkish. The URL sets the locale, `route()` links to the current locale, and the hreflang tags and sitemap that search engines need come built in.
+
+```php
+Route::get('about', AboutController::class)->name('about')->translate();
+```
+
+| URL | Locale | Route name |
+|---|---|---|
+| `/about-us` | `en` (default, no prefix) | `about.en` |
+| `/tr/hakkimizda` | `tr` | `about.tr` |
+
+## When to use it
+
+Use it when:
+
+- the same page needs a different URL per language (`/about-us`, `/tr/hakkimizda`);
+- the locale should come from the URL, with the default language optionally unprefixed;
+- you want hreflang tags, a multilingual sitemap and 301s for renamed URLs without extra packages;
+- you want to stay on Laravel's own localization (`__()`, `lang/`) and keep `route()` and `route:cache`.
+
+Look elsewhere when:
+
+- every language shares the same URLs and only the UI text changes: Laravel's `__()` is enough;
+- the locale comes from a domain or subdomain, the session or `Accept-Language` rather than a path prefix;
+- slugs are stored per locale in the database: use a translatable model package for the slugs, and this package for the fixed route segments;
+- you are on Laravel 11 or PHP 8.2: use 3.x.
 
 ## Features
 
-- `->translate()` macro for single routes and `Route::translateGroup()` for groups.
-- One file per locale (`lang/{locale}/routes.php`) or one file for all locales (`lang/routes.php`).
-- Wildcard patterns such as `user/*/profile`, with the matched segments carried into the translation.
-- Falls back to the original URI when no translation exists.
-- Translations cached in memory and in Laravel's cache, with a configurable TTL.
-- `share-inertia-locale` middleware that shares the current and supported locales with Inertia.js.
-- Artisan commands to scaffold, validate, list, export (JSON, JS, TypeScript), profile and clear translations.
-- `non_localized_url()` helper that strips locale segments from a URL.
+- One route per locale from a single definition, with `->translate()` or `Route::translateGroup()`.
+- The locale comes from the URL: `/tr/...` runs your controller with `App::getLocale() === 'tr'`.
+- `route('about')` links to the current locale's URL. `localized_route('about', [], 'en')` links to any locale.
+- `@hreflang` Blade directive with `x-default`.
+- XML sitemap with hreflang alternates, from a command or a small builder.
+- Renamed a URL? Keep the old one in the lang file and it 301-redirects to the new one, query string included.
+- Wildcards: `'docs/*' => 'belgeler/*'`.
+- Works with `route:cache`: every route is registered up front, so nothing depends on the locale at registration time.
+- Inertia middleware with the locale list and the current page's URLs in each locale.
+- Commands to scaffold, validate, list and export translations.
 
-What it does not do: locale detection or switching, session handling, redirects, or content translation. Use Laravel's `trans()` or a locale package for those.
+It does not translate page content (use `__()`), and it does not guess the visitor's language on `/` (see [The home page](#the-home-page)).
 
 ## Requirements
 
 | Dependency | Version |
 |---|---|
-| PHP | 8.2+ (CI runs 8.3 and 8.4) |
-| Laravel | 11.x or 12.x |
+| PHP | 8.3+ |
+| Laravel | 12.x or 13.x |
 
 ## Installation
 
 ```bash
 composer require enesthedev/translated-routes
-```
-
-Publish the config file and create a `routes.php` translation file for every supported locale:
-
-```bash
 php artisan vendor:publish --tag="translated-routes-config"
 php artisan translated-routes:install
 ```
 
-The service provider and the `TranslatedRoutes` facade are registered through package auto-discovery.
+`install` creates `lang/{locale}/routes.php` for every locale in the config. The service provider and the `TranslatedRoutes` facade are auto-discovered.
+
+Using [Laravel Boost](https://github.com/laravel/boost)? Run `php artisan boost:install` (or `boost:update`) and select `enesthedev/translated-routes` to give your agent the package's guideline and skill.
+
+<details>
+<summary>Install with an AI agent</summary>
+
+```text
+Add enesthedev/translated-routes to this Laravel app for localized URLs.
+
+1. composer require enesthedev/translated-routes
+2. php artisan vendor:publish --tag=translated-routes-config, then set supported_locales
+   in config/translated-routes.php to this app's languages (the default locale is app.locale).
+3. php artisan translated-routes:install, then edit lang/{locale}/routes.php: key = the route
+   URI as written in routes/web.php (no group prefix), value = the URI in that locale.
+   Keep {parameters}. Use ['new', 'old'] to 301-redirect an old URI.
+4. Add ->translate() to the public GET routes that need localized URLs (or wrap them in
+   Route::translateGroup([...], fn () => ...)). Keep the existing ->name() calls.
+5. Replace hand-built locale URLs with route('name') or localized_route('name', $params, $locale).
+   Remove any locale-prefix middleware or {locale} route parameter that did the same job.
+6. Add @hreflang to the <head> of the main Blade layout. If the app uses Inertia, add the
+   share-inertia-locale middleware to the web group and build the language switcher from
+   the locale.alternates prop.
+7. Run php artisan translated-routes:validate and php artisan translated-routes:list,
+   then run the test suite.
+
+Read README.md and resources/boost/skills/translated-routes-development/SKILL.md in
+vendor/enesthedev/translated-routes before you start.
+```
+
+</details>
 
 ## Usage
 
-### 1. Write the translations
-
-Each key is the route URI exactly as you register it, parameters included. Each value is the URI to use for that locale.
-
-`lang/en/routes.php`
-
-```php
-return [
-    'about' => 'about-us',
-    'contact' => 'contact',
-    'products/{category}/{id}' => 'products/{category}/{id}',
-];
-```
-
-`lang/tr/routes.php`
-
-```php
-return [
-    'about' => 'hakkimizda',
-    'contact' => 'iletisim',
-    'products/{category}/{id}' => 'urunler/{category}/{id}',
-];
-```
-
-You can also keep all locales in a single `lang/routes.php`:
-
-```php
-return [
-    'en' => ['about' => 'about-us', 'contact' => 'contact'],
-    'tr' => ['about' => 'hakkimizda', 'contact' => 'iletisim'],
-];
-```
-
-If `lang/routes.php` exists it is used and the per-locale files are ignored. When there is no `lang/` directory in the project root, `resources/lang/` is used.
-
-### 2. Translate the routes
-
-```php
-use Illuminate\Support\Facades\Route;
-
-Route::get('about', [PageController::class, 'about'])
-    ->name('about')
-    ->translate();
-
-Route::get('products/{category}/{id}', [ProductController::class, 'show'])
-    ->name('products.show')
-    ->translate();
-
-// Every route registered inside the closure is translated
-Route::translateGroup(['middleware' => 'auth'], function () {
-    Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::get('settings/password', [PasswordController::class, 'edit'])->name('password.edit');
-});
-```
-
-`Route::middleware(...)->translate()` and `Route::group(...)->translate()` are not supported, because Laravel's route registrar does not accept macros. Use `Route::translateGroup()` or call `->translate()` on each route inside a normal group.
-
-With the files above, the routes resolve to:
-
-| Locale | `about` | `products.show` |
-|---|---|---|
-| `en` | `/about-us` | `/products/electronics/123` |
-| `tr` | `/hakkimizda` | `/urunler/electronics/123` |
-
-A route without a matching key keeps its original URI.
-
-### 3. Set the locale before the routes are registered
-
-The URI is translated when the route is registered, using the value of `App::getLocale()` at that moment. Set the locale before your route files load, for example with [mcamara/laravel-localization](https://github.com/mcamara/laravel-localization):
-
-```php
-Route::group([
-    'prefix' => LaravelLocalization::setLocale(),
-    'middleware' => ['localeSessionRedirect'],
-], function () {
-    Route::get('about', [PageController::class, 'about'])->translate();
-});
-```
-
-A middleware that calls `App::setLocale()` runs after the routes are registered, so it does not change the translated URIs on its own.
-
-### Wildcards
-
-A `*` in a key matches any part of the URI. Each `*` in the value is replaced with the matching segment:
-
-```php
-// lang/tr/routes.php
-return [
-    'user/*/profile' => 'kullanici/*/profil',
-];
-
-Route::get('user/{id}/profile', $action)->translate();
-// tr: /kullanici/{id}/profil
-```
-
-Exact keys are checked before wildcard keys.
-
-### Facade and helper
-
-```php
-use Enes\TranslatedRoutes\Facades\TranslatedRoutes;
-
-TranslatedRoutes::translate('about');          // translation for the current locale
-TranslatedRoutes::translate('about', 'tr');    // 'hakkimizda'
-TranslatedRoutes::getSupportedLocales();       // the supported_locales config
-TranslatedRoutes::getLocaleData();             // current, default and supported locales
-TranslatedRoutes::clearCache();                // all locales
-TranslatedRoutes::clearCache('en');            // one locale
-
-non_localized_url('/tr/about');                // '/about'
-```
-
-## Configuration
+### 1. Configure the locales
 
 `config/translated-routes.php`:
 
@@ -184,108 +124,287 @@ return [
         'tr' => ['name' => 'Turkish', 'native' => 'Türkçe'],
     ],
 
-    'cache_enabled' => true,
-
-    'cache_ttl' => 86400, // seconds
+    'default_locale' => null,       // null: config('app.locale')
+    'hide_default_locale' => true,  // /about-us instead of /en/about-us
 ];
 ```
 
-`supported_locales` drives the install, validate, list, export and clear commands, the Inertia data and `non_localized_url()`. The `name` and `native` labels are what the Inertia middleware shares.
+### 2. Write the translations
 
-With `cache_enabled`, each locale's translations are stored in Laravel's cache under `translated_routes.{locale}`. Run `php artisan translated-routes:clear` after you edit a translation file.
+A key is the route URI as you write it in the route definition, with its parameters and **without group prefixes**. A value is the URI in that locale.
 
-## Inertia.js
-
-The package registers a `share-inertia-locale` middleware alias. When Inertia is installed, it shares a `locale` prop built by `TranslatedRoutes::getLocaleData()`:
+`lang/en/routes.php`
 
 ```php
-Route::middleware(['web', 'share-inertia-locale'])->group(function () {
-    Route::get('about', [PageController::class, 'about'])->translate();
+return [
+    'about' => 'about-us',
+    'products/{category}/{id}' => 'products/{category}/{id}',
+];
+```
+
+`lang/tr/routes.php`
+
+```php
+return [
+    'about' => 'hakkimizda',
+    'products/{category}/{id}' => 'urunler/{category}/{id}',
+];
+```
+
+Or keep every locale in one `lang/routes.php` (then the per-locale files are ignored):
+
+```php
+return [
+    'en' => ['about' => 'about-us'],
+    'tr' => ['about' => 'hakkimizda'],
+];
+```
+
+A key with no translation keeps its own URI, still once per locale: `/contact` and `/tr/contact`.
+
+### 3. Mark the routes
+
+```php
+use Illuminate\Support\Facades\Route;
+
+Route::get('about', [PageController::class, 'about'])->name('about')->translate();
+
+Route::get('products/{category}/{id}', [ProductController::class, 'show'])
+    ->name('products.show')
+    ->translate();
+
+// Every route the closure registers is localized. The usual group attributes work.
+Route::translateGroup(['prefix' => 'account', 'middleware' => 'auth', 'as' => 'account.'], function () {
+    Route::get('settings', [SettingsController::class, 'edit'])->name('settings');
 });
 ```
 
-The prop has this shape (`default` is `app.fallback_locale`):
+That registers:
+
+| URI | Name |
+|---|---|
+| `/about-us`, `/tr/hakkimizda` | `about.en`, `about.tr` |
+| `/products/{category}/{id}`, `/tr/urunler/{category}/{id}` | `products.show.en`, `products.show.tr` |
+| `/account/settings`, `/tr/account/ayarlar` | `account.settings.en`, `account.settings.tr` |
+
+Group prefixes are kept as written and come after the locale prefix. Methods after `->translate()` (`->name()`, `->middleware()`, `->where()`) still apply to every locale, because the copies are made once all route files are loaded.
+
+`Route::middleware(...)->translate()` is not available: Laravel's route registrar does not accept macros. Use `translateGroup()`.
+
+### 4. Link to the routes
+
+```php
+route('about');                                  // current locale: /about-us or /tr/hakkimizda
+route('about.tr');                               // always Turkish
+localized_route('about', [], 'tr');              // the same, by locale code
+localized_route('products.show', ['phones', 42], 'tr'); // /tr/urunler/phones/42
+```
+
+`route('about')` works because the package teaches Laravel's URL generator to try `about.{current locale}` when `about` itself does not exist. Another package that also sets `URL::resolveMissingNamedRoutesUsing()` would replace this; use the suffixed names in that case.
+
+### The locale comes from the URL
+
+When a request matches a localized route, the package calls `App::setLocale()` before any route middleware or controller runs. `__()`, validation messages, `Carbon` dates, everything Laravel localizes follows. Routes you did not translate leave the locale alone.
+
+### The home page
+
+`/` is yours. Either translate it like any route (key `/`: `/` and `/tr`), or redirect to the visitor's language:
+
+```php
+Route::get('/', fn (Request $request) => redirect(localized_route(
+    'home', [], $request->getPreferredLanguage(TranslatedRoutes::locales()) ?? TranslatedRoutes::defaultLocale()
+)));
+```
+
+### Wildcards
+
+A `*` in a key matches exactly one path segment. Each `*` in the value is replaced, in order, with the segment it matched:
+
+```php
+return [
+    'user/*/profile' => 'kullanici/*/profil',  // user/{id}/profile -> kullanici/{id}/profil
+    'docs/*' => 'belgeler/*',                  // docs/{page} -> belgeler/{page}, not docs/{a}/{b}
+];
+```
+
+Exact keys win over wildcards. Among wildcards, the first match in the file wins. Other characters in a key are literal.
+
+## SEO: hreflang, sitemap and renamed URLs
+
+### hreflang tags
+
+Put `@hreflang` in your layout's `<head>`:
+
+```blade
+<head>
+    @hreflang
+</head>
+```
+
+On `/tr/hakkimizda` it renders:
+
+```html
+<link rel="alternate" hreflang="en" href="https://example.com/about-us">
+<link rel="alternate" hreflang="tr" href="https://example.com/tr/hakkimizda">
+<link rel="alternate" hreflang="x-default" href="https://example.com/about-us">
+```
+
+It uses the current route's parameters, so `/tr/gunluk/hello` gets `/blog/hello` as its English alternate. On a page that is not translated it renders nothing. `TranslatedRoutes::alternates()` returns the same URLs as an array.
+
+### Sitemap
+
+hreflang in the HTML is enough for search engines; a sitemap is not required for it. A sitemap still helps them find pages, and it can carry the same alternates. For the pages without parameters, one command does it:
+
+```bash
+php artisan translated-routes:sitemap   # writes public/sitemap.xml
+```
+
+Pages with parameters (posts, products) come from your data, so add them in your own command or scheduled job:
+
+```php
+use Enes\TranslatedRoutes\Sitemap;
+
+Sitemap::make()
+    ->addTranslatedRoutes()                       // every parameterless translated page
+    ->add('blog.show', ['slug' => $post->slug], $post->updated_at)
+    ->writeTo(public_path('sitemap.xml'));
+```
+
+`add()` takes the route name without the locale suffix. Every page is written once per locale, each entry listing all its alternates and `x-default`, the format Google documents for hreflang in sitemaps. For more than 50,000 URLs, split the pages over several `Sitemap` instances and files.
+
+### Renamed URLs
+
+Change a translation and the old URL would 404, losing its search ranking and links. Keep the old URI after the new one instead:
+
+```php
+// lang/tr/routes.php
+return [
+    'about' => ['hakkimizda', 'hakkinda'],        // /tr/hakkinda -> 301 -> /tr/hakkimizda
+    'blog/{slug}' => ['gunluk/{slug}', 'yazilar/{slug}'],
+];
+```
+
+The first item is the current URI, the rest are previous ones. Parameters and the query string carry over (`/tr/yazilar/hello?page=2` redirects to `/tr/gunluk/hello?page=2`). Redirects are added for GET routes and exact keys, not wildcards.
+
+## Frontend: Inertia, Wayfinder, Ziggy
+
+### Inertia
+
+The `share-inertia-locale` middleware shares a `locale` prop when `inertiajs/inertia-laravel` is installed:
+
+```php
+Route::middleware(['web', 'share-inertia-locale'])->group(function () {
+    Route::get('about', [PageController::class, 'about'])->name('about')->translate();
+});
+```
 
 ```typescript
-export interface LocaleData {
-  code: string;
-  name: string;
-  native: string;
-  active: boolean;
-}
-
 export interface PageProps {
   locale: {
     current: string;
     default: string;
-    supported: Record<string, LocaleData>;
+    supported: Record<string, { code: string; name: string; native: string; active: boolean }>;
+    alternates: Record<string, string>; // the current page in every locale
   };
 }
 ```
 
-A language switcher in React:
+`alternates` makes a language switcher a few lines:
 
 ```tsx
-import { usePage, router } from '@inertiajs/react';
-import { PageProps } from '@/types';
+import { Link, usePage } from '@inertiajs/react';
 
 export default function LanguageSwitcher() {
   const { locale } = usePage<PageProps>().props;
 
   return (
-    <div className="flex gap-2">
+    <nav className="flex gap-2">
       {Object.values(locale.supported).map((lang) => (
-        <button
-          key={lang.code}
-          onClick={() => router.post('/locale/switch', { locale: lang.code })}
-          className={lang.active ? 'font-bold' : ''}
-        >
+        <Link key={lang.code} href={locale.alternates[lang.code] ?? '/'} className={lang.active ? 'font-bold' : ''}>
           {lang.native}
-        </button>
+        </Link>
       ))}
-    </div>
+    </nav>
   );
 }
 ```
 
-The `/locale/switch` endpoint is yours to write; the package does not provide one.
+### Wayfinder and Ziggy
 
-## Artisan commands
+The localized routes are ordinary named routes, so route generators pick them up with no extra setup. With [Laravel Wayfinder](https://github.com/laravel/wayfinder), import them by name: `about.tr` becomes `tr` in `@/routes/about`:
 
-| Command | What it does |
-|---|---|
-| `translated-routes:install` | Creates `routes.php` for every supported locale, asking before it overwrites a file |
-| `translated-routes:validate` | Checks the translation files for missing or inconsistent keys |
-| `translated-routes:list [--locale=en]` | Lists the translations for all locales or one |
-| `translated-routes:export [--format=json\|js\|ts] [--output=path]` | Exports the translations for a frontend |
-| `translated-routes:profile [--iterations=100]` | Benchmarks translation lookups |
-| `translated-routes:clear [locale]` | Clears the cache for all locales or one |
+```typescript
+import { en, tr } from '@/routes/about';
 
-`export` writes to `public/translations/routes.{json,js,ts}` unless you pass `--output`. The JS and TypeScript files export the translations and a `getRoute()` function; the TypeScript file also exports `RouteKey` and `Locale` types:
+tr.url(); // '/tr/hakkimizda'
+```
+
+Prefer the named imports: when one controller method serves several routes, Wayfinder's controller import becomes an object keyed by URI.
+
+With Ziggy: `route(`about.${locale.current}`)`.
+
+### Exporting the translations
+
+For a frontend that needs the raw translations rather than routes:
 
 ```bash
 php artisan translated-routes:export --format=ts --output=resources/js/translations/routes.ts
 ```
 
-```typescript
-import { getRoute } from '@/translations/routes';
+JSON, JS and TypeScript are supported. The TypeScript file exports `RouteKey` and `Locale` types and a `getRoute(key, locale)` function. The output has no timestamp, so it can be committed.
 
-getRoute('about', 'tr'); // 'hakkimizda'
+## Artisan commands
+
+| Command | What it does |
+|---|---|
+| `translated-routes:install` | Creates `lang/{locale}/routes.php` for every supported locale, asking before it overwrites a file. |
+| `translated-routes:validate` | Fails on keys missing in a locale, invalid values, and translated routes with no translation in a locale. Warns about keys no route uses. Exits non-zero, so it fits in CI. |
+| `translated-routes:list [--locale=tr]` | Lists the localized routes: method, locale, key, URI and name. |
+| `translated-routes:export [--format=json\|js\|ts] [--output=path]` | Exports the translations for a frontend. |
+| `translated-routes:sitemap [--output=path]` | Writes a sitemap of the parameterless translated pages. |
+
+## Facade and helpers
+
+```php
+use Enes\TranslatedRoutes\Facades\TranslatedRoutes;
+
+TranslatedRoutes::translate('about', 'tr');   // 'hakkimizda'
+TranslatedRoutes::has('about', 'tr');         // true
+TranslatedRoutes::previous('about', 'tr');    // ['hakkinda']
+TranslatedRoutes::alternates();               // current page in every locale
+TranslatedRoutes::hreflang();                 // the tags @hreflang prints
+TranslatedRoutes::locales();                  // ['en', 'tr']
+TranslatedRoutes::defaultLocale();            // 'en'
+TranslatedRoutes::getLocaleData();            // what the Inertia middleware shares
+TranslatedRoutes::all();                      // the lang files, per locale
+
+localized_route('about', [], 'tr');
+non_localized_url('/tr/about?page=2');        // '/about?page=2'
 ```
 
-More examples are in [USAGE_EXAMPLES.md](USAGE_EXAMPLES.md) and [FEATURES.md](FEATURES.md).
+## Upgrading from 3.x
+
+Version 4 changes the model: instead of translating each route into the locale that was active while the routes loaded, it registers every route in every locale. You no longer need a locale package to set the locale before the routes load.
+
+- **Requirements:** PHP 8.3+, Laravel 12 or 13.
+- **Route names get a locale suffix.** `about` becomes `about.en` and `about.tr`. `route('about')` keeps working and returns the current locale's URL.
+- **URLs get a locale prefix**, except the default locale when `hide_default_locale` is on. If you used mcamara/laravel-localization only for translated URLs, remove its `prefix => LaravelLocalization::setLocale()` group around these routes.
+- **The URL sets the locale.** Remove middleware that set it from the session for these routes.
+- **Keys no longer include group prefixes.** Change keys like `'admin/about'` to `'about'`.
+- **`*` matches one segment.** Add `'docs/*/*'` if you relied on `'docs/*'` matching deeper paths.
+- **Removed:** the cache layer (`cache_enabled`, `cache_ttl`, `clearCache()`, `translated-routes:clear`) and `translated-routes:profile`. Translation files are read once per process.
+- **`non_localized_url()`** removes only a leading locale segment.
 
 ## Development
 
 ```bash
 composer install
-composer test            # Pest
-composer test-coverage   # Pest with coverage
-composer analyse         # PHPStan (Larastan)
-composer format          # Laravel Pint
+composer test       # Pest
+composer analyse    # PHPStan (Larastan, level 8)
+composer format     # Laravel Pint
 ```
 
-GitHub Actions run the tests on PHP 8.3 and 8.4 against Laravel 11 and 12, plus PHPStan and Pint.
+GitHub Actions run the tests on PHP 8.3, 8.4 and 8.5 against Laravel 12 and 13, plus PHPStan, on every pull request.
 
 ## Changelog
 
