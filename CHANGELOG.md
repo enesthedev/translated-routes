@@ -28,7 +28,9 @@ Localized URLs on top of Laravel's own localization, with no other dependency. S
 - `default_locale` and `hide_default_locale` config.
 - `TranslatedRoutes::has()`, `previous()`, `all()`, `locales()`, `defaultLocale()`, `flush()`.
 - `translated-routes:validate` reports two keys that translate to the same URI, and skips `/` and fallback routes.
-- 63 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
+- `route('name')` keeps working with Folio installed: the package chains the missing-route resolver another package set instead of replacing it.
+- On Livewire update requests, `alternates()`, `@hreflang` and the Inertia props use the page's route.
+- 65 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
 
 ### Fixed
 

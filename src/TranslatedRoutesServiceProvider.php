@@ -66,11 +66,23 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
         });
 
         // route('about') resolves to "about.{current locale}" when only the localized names exist.
-        $this->callAfterResolving('url', function (UrlGenerator $url) {
-            $url->resolveMissingNamedRoutesUsing(function (string $name, mixed $parameters, bool $absolute) use ($url) {
+        // Laravel keeps one resolver (Folio sets one too): register after every provider booted
+        // and hand other names to the resolver that was there.
+        $this->app->booted(function () {
+            /** @var UrlGenerator $url */
+            $url = $this->app->make('url');
+
+            // ponytail: reads a protected property; Laravel has no getter for the resolver.
+            $previous = (fn () => $this->missingNamedRouteResolver)->call($url);
+
+            $url->resolveMissingNamedRoutesUsing(function (string $name, mixed $parameters, bool $absolute) use ($url, $previous) {
                 $localized = $name.'.'.App::getLocale();
 
-                return $this->app->make(Router::class)->has($localized) ? $url->route($localized, $parameters, $absolute) : null;
+                if ($this->app->make(Router::class)->has($localized)) {
+                    return $url->route($localized, $parameters, $absolute);
+                }
+
+                return is_callable($previous) ? $previous($name, $parameters, $absolute) : null;
             });
         });
 

@@ -101,5 +101,8 @@ Wayfinder: localized routes are ordinary named routes; `about.tr` is exported as
 - `Route::resource()->translate()` and `Route::middleware()->translate()` do not exist; wrap them in `Route::translateGroup()`.
 - Translated copies keep the original route's position: declare catch-alls (`{page}`) after translated routes as usual. Use `Route::fallback(...)->translate()` for localized 404s.
 - Two keys translating to the same URI in a locale collide; `translated-routes:validate` reports it.
+- Octane: add `'lang'` to `octane.watch` (or `octane:reload`) after editing route translations.
+- Livewire full-page components translate like any route; update requests keep the locale and `alternates()` still returns the page's URLs.
+- Folio pages cannot be translated (one fallback route); mount a directory per locale with a locale-setting middleware instead.
 - `alternates()` drops the query string (right for hreflang). Append `request()->getQueryString()` for a language switcher if needed.
 - Feature tests: request the real URLs (`$this->get('/tr/hakkimizda')`), and assert on names like `about.tr`.

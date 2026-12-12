@@ -260,6 +260,7 @@ describe('URLs in other locales', function () {
 
     it('falls back to the normal URL for routes that are not translated', function () {
         Route::get('plain', fn () => 'ok')->name('plain');
+        Route::getRoutes()->refreshNameLookups(); // what RouteServiceProvider does after boot
 
         expect(localized_route('plain', [], 'tr', false))->toBe('/plain');
     });

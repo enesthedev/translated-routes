@@ -4,6 +4,7 @@ namespace Enes\TranslatedRoutes;
 
 use Closure;
 use Enes\TranslatedRoutes\Http\RedirectToTranslation;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
@@ -11,6 +12,8 @@ use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\HtmlString;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class TranslatedRoutes
 {
@@ -344,7 +347,7 @@ class TranslatedRoutes
      */
     public function alternates(?Route $route = null, ?array $parameters = null, bool $absolute = true): array
     {
-        $route ??= $this->router()->current();
+        $route ??= $this->currentPageRoute();
         $key = $route?->getAction(self::ACTION_KEY);
 
         if ($route === null || $key === null) {
@@ -526,6 +529,23 @@ class TranslatedRoutes
     protected function link(string $hreflang, string $url): string
     {
         return '<link rel="alternate" hreflang="'.e($hreflang).'" href="'.e($url).'">';
+    }
+
+    /**
+     * The route of the page being viewed. A Livewire update request runs on Livewire's own
+     * route; the page it came from is in the component snapshot.
+     */
+    protected function currentPageRoute(): ?Route
+    {
+        if (! class_exists(Livewire::class) || ! Livewire::isLivewireRequest()) {
+            return $this->router()->current();
+        }
+
+        try {
+            return $this->router()->getRoutes()->match(Request::create(Livewire::originalUrl(), Livewire::originalMethod()));
+        } catch (HttpExceptionInterface) {
+            return null;
+        }
     }
 
     protected function router(): Router

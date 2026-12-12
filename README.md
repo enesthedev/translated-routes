@@ -373,6 +373,12 @@ php artisan translated-routes:export --format=ts --output=resources/js/translati
 
 JSON, JS and TypeScript are supported. The TypeScript file exports `RouteKey` and `Locale` types and a `getRoute(key, locale)` function. `locale` defaults to `app.locale` at export time, so pass the page's locale (for example the Inertia `locale.current` prop) to get the visitor's language. The output has no timestamp, so it can be committed.
 
+## Octane, Livewire, Folio
+
+- **Octane:** works as is; the locale is set per request from the URL and Octane resets it afterwards. Localized URIs are built when a worker boots, so add `'lang'` to `watch` in `config/octane.php` (or run `octane:reload`) after editing route translations, and re-run `route:cache` if you cache routes.
+- **Livewire:** full-page components can be translated like any route (`Route::livewire('counter', Counter::class)->name('counter')->translate()`, or `Route::get(...)`). Livewire keeps the locale on update requests, and `alternates()`, `@hreflang` and the Inertia props use the page's route there, not Livewire's update route.
+- **Folio:** Folio pages are served by one fallback route, so they cannot be translated. `route()` keeps working for Folio's named pages. For localized Folio pages, mount one directory per locale (`Folio::path(resource_path('views/pages/tr'))->uri('/tr')`) with a middleware that sets the locale; hreflang is not generated for them.
+
 ## Artisan commands
 
 | Command | What it does |
