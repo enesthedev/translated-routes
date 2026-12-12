@@ -29,4 +29,4 @@ it('gives the page URLs, not the update route, on a Livewire update request', fu
 
     $this->postJson('/livewire-test/update', ['components' => [['snapshot' => $snapshot]]], ['X-Livewire' => 'true'])
         ->assertExactJson(['en' => '/about-us', 'tr' => '/tr/hakkimizda']);
-});
+})->skip(! class_exists(Livewire\Livewire::class), 'livewire/livewire is not installed.');

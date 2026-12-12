@@ -4,6 +4,10 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 beforeEach(function () {
+    if (! class_exists(Inertia::class)) {
+        $this->markTestSkipped('inertiajs/inertia-laravel is not installed.');
+    }
+
     Route::middleware('share-inertia-locale')->group(function () {
         Route::get('about', fn () => Inertia::render('About'))->translate();
     });
