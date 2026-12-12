@@ -7,7 +7,9 @@ return [
     | Supported Locales
     |--------------------------------------------------------------------------
     |
-    | Define all locales your application supports.
+    | Every translated route is registered once per locale listed here, under
+    | /{locale}/... and with the name "{name}.{locale}". The labels are what
+    | the Inertia middleware shares.
     |
     */
 
@@ -24,15 +26,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cache Settings
+    | Default Locale
     |--------------------------------------------------------------------------
     |
-    | Enable caching for translated routes to improve performance.
+    | The locale of hreflang's x-default and, when hide_default_locale is on,
+    | the one served without a prefix (/about-us instead of /en/about-us).
+    | null means config('app.locale').
     |
     */
 
-    'cache_enabled' => true,
+    'default_locale' => null,
 
-    'cache_ttl' => 86400,
+    'hide_default_locale' => true,
 
 ];

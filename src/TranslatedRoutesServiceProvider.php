@@ -2,17 +2,20 @@
 
 namespace Enes\TranslatedRoutes;
 
-use Enes\TranslatedRoutes\Commands\ClearTranslatedRoutesCache;
+use Closure;
 use Enes\TranslatedRoutes\Commands\ExportTranslatedRoutes;
 use Enes\TranslatedRoutes\Commands\ListTranslatedRoutes;
-use Enes\TranslatedRoutes\Commands\ProfileTranslatedRoutes;
+use Enes\TranslatedRoutes\Commands\SitemapCommand;
 use Enes\TranslatedRoutes\Commands\TranslatedRoutesCommand;
 use Enes\TranslatedRoutes\Commands\ValidateTranslatedRoutes;
 use Enes\TranslatedRoutes\Middleware\ShareInertiaData;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Routing\UrlGenerator;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Compilers\BladeCompiler;
 
 class TranslatedRoutesServiceProvider extends ServiceProvider
 {
@@ -20,9 +23,7 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/translated-routes.php', 'translated-routes');
 
-        $this->app->singleton(TranslatedRoutes::class, function () {
-            return new TranslatedRoutes;
-        });
+        $this->app->singleton(TranslatedRoutes::class);
     }
 
     public function boot(): void
@@ -34,61 +35,74 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
 
             $this->commands([
                 TranslatedRoutesCommand::class,
-                ClearTranslatedRoutesCache::class,
                 ValidateTranslatedRoutes::class,
                 ListTranslatedRoutes::class,
                 ExportTranslatedRoutes::class,
-                ProfileTranslatedRoutes::class,
+                SitemapCommand::class,
             ]);
         }
 
-        $this->registerMiddleware();
-        $this->registerRouteMacros();
-    }
+        $translator = $this->app->make(TranslatedRoutes::class);
 
-    protected function registerMiddleware(): void
-    {
-        $router = $this->app->make(Router::class);
-        $router->aliasMiddleware('share-inertia-locale', ShareInertiaData::class);
-    }
+        // Read it now: once a request sets its locale, config('app.locale') follows that locale.
+        $translator->defaultLocale();
 
-    protected function registerRouteMacros(): void
-    {
-        // Route translate macro for individual routes
-        Route::macro('translate', function () {
-            $route = $this;
-            $originalUri = $route->uri();
+        // Route files load while the app boots: expand ->translate() once they are all in,
+        // so the order of ->translate() and ->name()/->middleware() does not matter.
+        if (! $this->app->isBooted()) {
+            $translator->defer();
+            $this->app->booted(fn () => $translator->expandPending());
+        }
 
-            $translatedUri = app(TranslatedRoutes::class)->translate($originalUri);
+        $this->registerMacros();
 
-            $route->setUri($translatedUri);
+        // The URL decides the locale: /tr/... sets "tr" before middleware and controllers run.
+        $this->app->make('events')->listen(RouteMatched::class, function (RouteMatched $event) {
+            $locale = $event->route->getAction(TranslatedRoutes::ACTION_LOCALE);
 
-            return $route;
+            if (is_string($locale)) {
+                App::setLocale($locale);
+            }
         });
 
-        // Note: RouteRegistrar does not support macros in Laravel
-        // Users should use one of these patterns instead:
-        // 1. Route::translateGroup(['middleware' => 'auth'], function() {...})
-        // 2. Individual routes: Route::get(...)->translate()
-        // 3. Inside group: Route::group(function() { Route::get(...)->translate(); })
+        // route('about') resolves to "about.{current locale}" when only the localized names exist.
+        $this->callAfterResolving('url', function (UrlGenerator $url) {
+            $url->resolveMissingNamedRoutesUsing(function (string $name, mixed $parameters, bool $absolute) use ($url) {
+                $localized = $name.'.'.App::getLocale();
 
-        // Router translateGroup macro for translating all routes in a group
-        RouteFacade::macro('translateGroup', function (array $attributes, \Closure $callback) {
-            $router = app('router');
+                return $this->app->make(Router::class)->has($localized) ? $url->route($localized, $parameters, $absolute) : null;
+            });
+        });
 
-            // Get count of routes before adding new ones
-            $beforeCount = count($router->getRoutes()->getRoutes());
-            // Register the group
-            RouteFacade::group($attributes, $callback);
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
+            $blade->directive('hreflang', fn () => '<?php echo app(\\'.TranslatedRoutes::class.'::class)->hreflang(); ?>');
+        });
 
-            // Get all routes and translate the newly added ones
-            $allRoutes = $router->getRoutes()->getRoutes();
-            $newRoutes = array_slice($allRoutes, $beforeCount);
+        $this->app->make(Router::class)->aliasMiddleware('share-inertia-locale', ShareInertiaData::class);
+    }
 
-            foreach ($newRoutes as $route) {
-                $originalUri = $route->uri();
-                $translatedUri = app(TranslatedRoutes::class)->translate($originalUri);
-                $route->setUri($translatedUri);
+    protected function registerMacros(): void
+    {
+        Route::macro('translate', function () {
+            /** @var Route $this */
+            return app(TranslatedRoutes::class)->localize($this);
+        });
+
+        Router::macro('translateGroup', function (array $attributes, Closure|array|string $routes) {
+            /** @var Router $this */
+            // Holding the objects (not just ids) keeps replaced routes alive, so their ids are not reused.
+            $before = [];
+            foreach ($this->getRoutes()->getRoutes() as $route) {
+                $before[spl_object_id($route)] = $route;
+            }
+
+            $this->group($attributes, $routes);
+
+            $translator = app(TranslatedRoutes::class);
+            foreach ($this->getRoutes()->getRoutes() as $route) {
+                if (! isset($before[spl_object_id($route)])) {
+                    $translator->localize($route);
+                }
             }
         });
     }

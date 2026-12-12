@@ -3,83 +3,75 @@
 namespace Enes\TranslatedRoutes\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\File;
 
 class TranslatedRoutesCommand extends Command
 {
     public $signature = 'translated-routes:install';
 
-    public $description = 'Create route translation files for all supported locales';
+    public $description = 'Create lang/{locale}/routes.php for every supported locale';
+
+    /** @var array<string, array<string, string>> */
+    protected const EXAMPLES = [
+        'en' => [
+            'about' => 'about-us',
+            'contact' => 'contact',
+            'blog/{slug}' => 'blog/{slug}',
+        ],
+        'tr' => [
+            'about' => 'hakkimizda',
+            'contact' => 'iletisim',
+            'blog/{slug}' => 'gunluk/{slug}',
+        ],
+    ];
 
     public function handle(): int
     {
-        $supportedLocales = config('translated-routes.supported_locales', []);
+        $locales = array_keys(config('translated-routes.supported_locales', []));
 
-        if (empty($supportedLocales)) {
-            $this->error('No supported locales found in config file.');
+        if ($locales === []) {
+            $this->error('No supported locales found in config/translated-routes.php.');
 
             return self::FAILURE;
         }
 
-        $langPath = $this->getLangPath();
+        foreach ($locales as $locale) {
+            $path = App::langPath("{$locale}/routes.php");
 
-        foreach ($supportedLocales as $locale => $properties) {
-            $localePath = "{$langPath}/{$locale}";
-
-            if (! File::exists($localePath)) {
-                File::makeDirectory($localePath, 0755, true);
+            if (File::exists($path) && ! $this->confirm("{$path} already exists. Overwrite?", false)) {
+                continue;
             }
 
-            $routesFilePath = "{$localePath}/routes.php";
-
-            if (File::exists($routesFilePath)) {
-                if (! $this->confirm("Route file already exists for locale '{$locale}'. Overwrite?", false)) {
-                    continue;
-                }
-            }
-
-            File::put($routesFilePath, $this->getRouteFileContent($locale));
-            $this->info("✓ Created: {$routesFilePath}");
+            File::ensureDirectoryExists(dirname($path));
+            File::put($path, $this->content(self::EXAMPLES[$locale] ?? self::EXAMPLES['en']));
+            $this->info("Created: {$path}");
         }
-
-        $this->newLine();
-        $this->info('Route translation files created successfully!');
 
         return self::SUCCESS;
     }
 
-    protected function getLangPath(): string
+    /**
+     * @param  array<string, string>  $routes
+     */
+    protected function content(array $routes): string
     {
-        if (is_dir(base_path('lang'))) {
-            return base_path('lang');
-        }
-
-        return resource_path('lang');
-    }
-
-    protected function getRouteFileContent(string $locale): string
-    {
-        $examples = [
-            'en' => [
-                'about' => 'about',
-                'contact' => 'contact',
-                'blog' => 'blog/{slug}',
-            ],
-            'tr' => [
-                'about' => 'hakkimizda',
-                'contact' => 'iletisim',
-                'blog' => 'blog/{slug}',
-            ],
+        $lines = [
+            '<?php',
+            '',
+            '// Key: the route URI as written in routes/web.php, without group prefixes.',
+            '// Value: the URI in this locale. Use * for one path segment: \'docs/*\' => \'belgeler/*\'.',
+            '// Renamed a URI? Keep the old one: \'about\' => [\'hakkimizda\', \'hakkinda\'] 301-redirects /hakkinda.',
+            '',
+            'return [',
         ];
 
-        $routes = $examples[$locale] ?? $examples['en'];
-
-        $content = "<?php\n\nreturn [\n";
         foreach ($routes as $key => $value) {
-            $content .= "    '{$key}' => '{$value}',\n";
+            $lines[] = '    '.var_export($key, true).' => '.var_export($value, true).',';
         }
-        $content .= "];\n";
 
-        return $content;
+        $lines[] = '];';
+
+        return implode("\n", $lines)."\n";
     }
 }
