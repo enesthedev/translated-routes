@@ -1,0 +1,23 @@
+# Translated Routes for Laravel
+
+> enesthedev/translated-routes gives a Laravel 12/13 app (PHP 8.3+) localized URLs from its own lang files: `Route::get('about', ...)->name('about')->translate()` serves `/about-us` and `/tr/hakkimizda`, sets the app locale from the URL, makes `route('about')` follow the current locale, and adds hreflang tags, a multilingual sitemap and 301 redirects for renamed URIs. No dependency beyond Laravel; works with `route:cache`. An alternative to mcamara/laravel-localization and codezero/laravel-localized-routes.
+
+Install: `composer require enesthedev/translated-routes`, publish the config with `php artisan vendor:publish --tag=translated-routes-config`, set `supported_locales`, then run `php artisan translated-routes:install` to create `lang/{locale}/routes.php`.
+
+Translation files map the route URI as written (without group prefixes) to the URI in each locale. A list value `['current', 'old']` 301-redirects the old URI. Each translated route is registered once per locale and named `{name}.{locale}`.
+
+## Docs
+
+- [README](https://github.com/enesthedev/translated-routes/blob/main/README.md): installation, usage, configuration, Inertia, commands, upgrading from 3.x
+- [Agent skill](https://github.com/enesthedev/translated-routes/blob/main/resources/boost/skills/translated-routes-development/SKILL.md): compact usage reference with examples and gotchas
+- [Changelog](https://github.com/enesthedev/translated-routes/blob/main/CHANGELOG.md): breaking changes per version
+
+## API
+
+- [TranslatedRoutes](https://github.com/enesthedev/translated-routes/blob/main/src/TranslatedRoutes.php): translation lookup, route expansion, `localizedRoute()`, `alternates()`, `hreflang()`, `getLocaleData()`
+- [Service provider](https://github.com/enesthedev/translated-routes/blob/main/src/TranslatedRoutesServiceProvider.php): `->translate()` and `Route::translateGroup()` macros, locale from the URL, `route()` fallback, `@hreflang`, `share-inertia-locale` alias
+- [Sitemap](https://github.com/enesthedev/translated-routes/blob/main/src/Sitemap.php): `Sitemap::make()->addTranslatedRoutes()->add($name, $params)->writeTo($path)`
+- [Helpers](https://github.com/enesthedev/translated-routes/blob/main/src/helpers.php): `localized_route()`, `non_localized_url()`
+- [Config](https://github.com/enesthedev/translated-routes/blob/main/config/translated-routes.php): `supported_locales`, `default_locale`, `hide_default_locale`
+- [Commands](https://github.com/enesthedev/translated-routes/tree/main/src/Commands): `translated-routes:install`, `validate`, `list`, `export`, `sitemap`
+- [Tests](https://github.com/enesthedev/translated-routes/blob/main/tests/TranslatedRoutesTest.php): executable examples of every behavior
