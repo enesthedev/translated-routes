@@ -2,192 +2,107 @@
 
 namespace Enes\TranslatedRoutes\Commands;
 
-use Enes\TranslatedRoutes\Facades\TranslatedRoutes;
+use Enes\TranslatedRoutes\TranslatedRoutes;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Routing\Router;
 
 class ValidateTranslatedRoutes extends Command
 {
     public $signature = 'translated-routes:validate';
 
-    public $description = 'Validate route translations for consistency';
+    public $description = 'Check route translations: missing keys, invalid values, untranslated routes and unused keys';
 
-    public function handle(): int
+    public function handle(Router $router, TranslatedRoutes $translator): int
     {
-        $this->info('Validating route translations...');
-        $this->newLine();
+        $translations = $translator->all();
 
-        $locales = array_keys(TranslatedRoutes::getSupportedLocales());
-        $translations = $this->loadAllTranslations($locales);
-
-        // Check for missing translations
-        $missingErrors = $this->checkMissingTranslations($translations, $locales);
-
-        // Check for unused translations
-        $unusedErrors = $this->checkUnusedTranslations($translations);
-
-        // Check for inconsistent keys
-        $inconsistentErrors = $this->checkInconsistentKeys($translations, $locales);
-
-        $hasErrors = $missingErrors || $unusedErrors || $inconsistentErrors;
-
-        $this->newLine();
-
-        if ($hasErrors) {
-            $this->error('✗ Validation failed with errors');
+        if ($translations === []) {
+            $this->error('No supported locales configured (translated-routes.supported_locales).');
 
             return self::FAILURE;
         }
 
-        $this->info('✓ All translations are valid!');
+        $errors = [];
+        $warnings = [];
 
-        return self::SUCCESS;
-    }
-
-    protected function loadAllTranslations(array $locales): array
-    {
-        $translations = [];
-        $langPath = $this->getLangPath();
-
-        // Check for single file
-        $singleFilePath = "{$langPath}/routes.php";
-        if (file_exists($singleFilePath)) {
-            $translations = require $singleFilePath;
-
-            return $translations;
-        }
-
-        // Load separate files
-        foreach ($locales as $locale) {
-            $filePath = "{$langPath}/{$locale}/routes.php";
-            if (file_exists($filePath)) {
-                $translations[$locale] = require $filePath;
-            } else {
-                $translations[$locale] = [];
-            }
-        }
-
-        return $translations;
-    }
-
-    protected function checkMissingTranslations(array $translations, array $locales): bool
-    {
-        $hasErrors = false;
-        $allKeys = [];
-
-        // Collect all unique keys
+        // 1. Every value is a URI, or a list of URIs (current first, then previous ones).
         foreach ($translations as $locale => $routes) {
-            $allKeys = array_merge($allKeys, array_keys($routes));
-        }
-        $allKeys = array_unique($allKeys);
+            foreach ($routes as $key => $value) {
+                $valid = is_string($value)
+                    || (is_array($value) && $value !== [] && array_is_list($value) && count(array_filter($value, 'is_string')) === count($value));
 
-        // Check each locale for missing keys
-        foreach ($locales as $locale) {
-            $localeKeys = array_keys($translations[$locale] ?? []);
-            $missingKeys = array_diff($allKeys, $localeKeys);
-
-            if (! empty($missingKeys)) {
-                $hasErrors = true;
-                $this->warn("Missing translations in locale '{$locale}':");
-                foreach ($missingKeys as $key) {
-                    $this->line("  - {$key}");
+                if (! $valid) {
+                    $errors[] = "[{$locale}] '{$key}' must map to a string or a list of strings, ".get_debug_type($value).' given.';
                 }
-                $this->newLine();
             }
         }
 
-        return $hasErrors;
-    }
+        // 2. Every key must exist in every locale.
+        $allKeys = array_map('strval', array_keys(array_replace([], ...array_values($translations))));
+        foreach ($translations as $locale => $routes) {
+            foreach ($allKeys as $key) {
+                if (! array_key_exists($key, $routes)) {
+                    $errors[] = "[{$locale}] missing key '{$key}'.";
+                }
+            }
+        }
 
-    protected function checkUnusedTranslations(array $translations): bool
-    {
-        $hasErrors = false;
-        $routeCollection = Route::getRoutes();
+        // 3. Every translated route needs a translation (exact or wildcard) in every locale,
+        //    and two keys must not end up on the same URI. "/" and fallbacks keep their key.
         $usedKeys = [];
+        $targets = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            $key = $route->getAction(TranslatedRoutes::ACTION_KEY);
 
-        // Collect all route URIs that use translate()
-        foreach ($routeCollection->getRoutes() as $route) {
-            $uri = $route->uri();
-            if ($uri !== '/') {
-                $usedKeys[] = $uri;
-            }
-        }
-
-        // Check for unused translations
-        foreach ($translations as $locale => $routes) {
-            foreach (array_keys($routes) as $key) {
-                // Skip wildcard patterns
-                if (str_contains($key, '*')) {
-                    continue;
-                }
-
-                // This is a simple check - in real usage, routes might be dynamic
-                // So we'll just warn, not error
-            }
-        }
-
-        return $hasErrors;
-    }
-
-    protected function checkInconsistentKeys(array $translations, array $locales): bool
-    {
-        $hasErrors = false;
-        $keysByLocale = [];
-
-        // Collect keys for each locale
-        foreach ($locales as $locale) {
-            $keysByLocale[$locale] = array_keys($translations[$locale] ?? []);
-        }
-
-        // Check for inconsistencies
-        $firstLocale = $locales[0] ?? null;
-        if (! $firstLocale) {
-            return false;
-        }
-
-        $baseKeys = $keysByLocale[$firstLocale];
-        sort($baseKeys);
-
-        foreach ($locales as $locale) {
-            if ($locale === $firstLocale) {
+            if (! is_string($key) || $route->isFallback || $key === '/' || isset($usedKeys[$key])) {
                 continue;
             }
 
-            $currentKeys = $keysByLocale[$locale];
-            sort($currentKeys);
+            $usedKeys[$key] = true;
+            $prefix = (string) $route->getAction(TranslatedRoutes::ACTION_PREFIX);
 
-            if ($baseKeys !== $currentKeys) {
-                $extra = array_diff($currentKeys, $baseKeys);
-                $missing = array_diff($baseKeys, $currentKeys);
+            foreach (array_keys($translations) as $locale) {
+                if (! $translator->has($key, $locale)) {
+                    $errors[] = "[{$locale}] route '{$key}' has no translation.";
 
-                if (! empty($extra)) {
-                    $hasErrors = true;
-                    $this->warn("Extra keys in '{$locale}' (not in '{$firstLocale}'):");
-                    foreach ($extra as $key) {
-                        $this->line("  + {$key}");
-                    }
-                    $this->newLine();
+                    continue;
                 }
 
-                if (! empty($missing)) {
-                    $hasErrors = true;
-                    $this->warn("Missing keys in '{$locale}' (present in '{$firstLocale}'):");
-                    foreach ($missing as $key) {
-                        $this->line("  - {$key}");
-                    }
-                    $this->newLine();
+                $target = $locale.' '.implode('|', $route->methods()).' '.$route->getDomain().$prefix.'/'.$translator->translate($key, $locale);
+
+                if (isset($targets[$target])) {
+                    $errors[] = "[{$locale}] '{$targets[$target]}' and '{$key}' translate to the same URI '{$translator->translate($key, $locale)}'.";
+                }
+
+                $targets[$target] ??= $key;
+            }
+        }
+
+        // 4. Exact keys no translated route uses (wildcards are skipped).
+        if ($usedKeys !== []) {
+            foreach ($allKeys as $key) {
+                if (! str_contains($key, '*') && ! isset($usedKeys[$key])) {
+                    $warnings[] = "'{$key}' is not used by any translated route.";
                 }
             }
         }
 
-        return $hasErrors;
-    }
+        foreach ($errors as $error) {
+            $this->error($error);
+        }
 
-    protected function getLangPath(): string
-    {
-        return is_dir(base_path('lang'))
-            ? base_path('lang')
-            : resource_path('lang');
+        foreach ($warnings as $warning) {
+            $this->warn($warning);
+        }
+
+        if ($errors !== []) {
+            $this->error(count($errors).' error(s) found.');
+
+            return self::FAILURE;
+        }
+
+        $this->info('Route translations are valid.');
+
+        return self::SUCCESS;
     }
 }

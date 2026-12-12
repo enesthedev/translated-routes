@@ -2,6 +2,53 @@
 
 All notable changes to `translated-routes` will be documented in this file.
 
+## 4.0.0 - Unreleased
+
+Localized URLs on top of Laravel's own localization, with no other dependency. See "Upgrading from 3.x" in the README.
+
+### Changed
+
+- `->translate()` and `Route::translateGroup()` register the route once per supported locale: `/about-us` and `/tr/hakkimizda`, named `about.en` and `about.tr`. The default locale has no prefix unless `hide_default_locale` is off.
+- Matching a localized route sets the app locale from the URL, before route middleware and controllers run.
+- `route('about')` resolves to the current locale's route.
+- `->translate()` is expanded after all route files load, so `->name()` and `->middleware()` may follow it.
+- Translation keys are the URI without group prefixes.
+- Localized copies keep the original route's position, so catch-alls declared later do not swallow them. With the default locale unprefixed, a route starting with a parameter does not match other locales' prefixes, and a translated fallback serves each locale.
+- Routes are expanded in one pass and the route collection is rebuilt once: boot time grows linearly with the number of routes.
+- PHP 8.3+ and Laravel 12 or 13.
+
+### Added
+
+- Laravel 13 support. CI runs PHP 8.3, 8.4 and 8.5 against Laravel 12 and 13, on pull requests too.
+- `localized_route()` and `TranslatedRoutes::alternates()`: a route's URL in any locale.
+- `@hreflang` Blade directive with `x-default`.
+- `Enes\TranslatedRoutes\Sitemap` and `translated-routes:sitemap`: XML sitemaps with hreflang alternates.
+- Previous URIs: `'about' => ['hakkimizda', 'hakkinda']` 301-redirects `/tr/hakkinda` to `/tr/hakkimizda`, keeping parameters and the query string.
+- Inertia: `locale` (`current`, `alternates`, lazy) and `locales` (`default`, `supported`), a once prop sent on the first visit only. `alternates` drives language switchers.
+- `default_locale` and `hide_default_locale` config.
+- `TranslatedRoutes::has()`, `previous()`, `all()`, `locales()`, `defaultLocale()`, `flush()`.
+- `translated-routes:validate` reports two keys that translate to the same URI, and skips `/` and fallback routes.
+- `route('name')` keeps working with Folio installed: the package chains the missing-route resolver another package set instead of replacing it.
+- On Livewire update requests, `alternates()`, `@hreflang` and the Inertia props use the page's route.
+- A CI job runs the suite against Laravel's development branch (not required to pass), to catch framework changes early.
+- 66 tests that hit real routes over HTTP, cover every command and `route:cache`. PHPStan at level 8.
+
+### Fixed
+
+- Routes in a prefixed group were never translated, because the prefix was part of the lookup key.
+- `Route::translateGroup()` missed routes when the group re-registered an existing method and URI, and translated twice when `->translate()` was used inside it.
+- A translated route stayed filed under its old URI, so a later route with that URI replaced it.
+- Wildcards: `*` matches exactly one segment, other characters in keys are literal, and `$0` or `\1` in a matched segment is no longer a back-reference.
+- `non_localized_url()` removed locale codes anywhere in the path. It now removes only a leading segment and keeps the query string.
+- `translated-routes:list` listed every route; `validate` reported the same problem twice and never checked unused keys; `export` wrote invalid TypeScript for keys with quotes and hard-coded `en`; `install` scaffolded a key that rewrote a route into one with a new parameter.
+
+### Removed
+
+- PHP 8.2, Laravel 11.
+- The cache layer (`cache_enabled`, `cache_ttl`, `clearCache()`, `translated-routes:clear`) and `translated-routes:profile`.
+- `FEATURES.md` and `USAGE_EXAMPLES.md`, which described behavior the package did not have.
+- The unused `spatie/laravel-package-tools` dependency.
+
 ## 3.2.0 - 2025-11-02
 
 ### Fixed

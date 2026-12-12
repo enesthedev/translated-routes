@@ -3,35 +3,18 @@
 namespace Enes\TranslatedRoutes\Tests;
 
 use Enes\TranslatedRoutes\TranslatedRoutesServiceProvider;
-use Illuminate\Database\Eloquent\Factories\Factory;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 class TestCase extends Orchestra
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Factory::guessFactoryNamesUsing(
-            fn (string $modelName) => 'Enes\\TranslatedRoutes\\Database\\Factories\\'.class_basename($modelName).'Factory'
-        );
-    }
-
     protected function getPackageProviders($app)
     {
-        return [
-            TranslatedRoutesServiceProvider::class,
-        ];
+        return [TranslatedRoutesServiceProvider::class];
     }
 
-    public function getEnvironmentSetUp($app)
+    protected function defineEnvironment($app)
     {
-        config()->set('database.default', 'testing');
-
-        /*
-         foreach (\Illuminate\Support\Facades\File::allFiles(__DIR__ . '/../database/migrations') as $migration) {
-            (include $migration->getRealPath())->up();
-         }
-         */
+        $app->useLangPath(__DIR__.'/fixtures/lang');
+        $app['config']->set('app.locale', 'en');
     }
 }

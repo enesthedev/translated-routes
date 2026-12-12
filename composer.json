@@ -1,17 +1,24 @@
 {
     "name": "enesthedev/translated-routes",
-    "version": "3.2.0",
-    "description": "Simple route translation for Laravel 11+. Just add ->translate() to your routes. Wildcard support, validation, export to JSON/JS/TS. Works with any locale management system.",
+    "description": "Localized, SEO-friendly route URLs for Laravel 12/13 from your lang files: /about-us and /tr/hakkimizda from one route, locale from the URL, hreflang, multilingual sitemap, 301s for renamed URLs.",
     "keywords": [
         "laravel",
-        "laravel-11",
-        "translated-routes",
-        "multilingual",
         "localization",
+        "localized-routes",
+        "translated-routes",
+        "route-translation",
+        "multilingual",
         "i18n",
-        "routes",
+        "l10n",
+        "locale",
+        "url",
         "seo",
-        "locale"
+        "hreflang",
+        "sitemap",
+        "inertia",
+        "wayfinder",
+        "laravel-12",
+        "laravel-13"
     ],
     "homepage": "https://github.com/enesthedev/translated-routes",
     "license": "MIT",
@@ -23,22 +30,27 @@
         }
     ],
     "require": {
-        "php": "^8.2",
-        "spatie/laravel-package-tools": "^1.16",
-        "illuminate/contracts": "^11.0||^12.0"
+        "php": "^8.3",
+        "illuminate/contracts": "^12.0||^13.0",
+        "illuminate/routing": "^12.0||^13.0",
+        "illuminate/support": "^12.0||^13.0"
     },
     "require-dev": {
-        "laravel/pint": "^1.14",
-        "nunomaduro/collision": "^8.8||^9.0",
+        "inertiajs/inertia-laravel": "^3.8",
         "larastan/larastan": "^3.0",
-        "orchestra/testbench": "^9.0.0||^10.0.0",
-        "pestphp/pest": "^3.0||^4.0",
-        "pestphp/pest-plugin-arch": "^3.0||^4.0",
-        "pestphp/pest-plugin-laravel": "^3.0||^4.0",
+        "laravel/pint": "^1.14",
+        "livewire/livewire": "^4.4",
+        "nunomaduro/collision": "^8.9",
+        "orchestra/testbench": "^10.0||^11.0",
+        "pestphp/pest": "^4.0||^5.0",
+        "pestphp/pest-plugin-arch": "^4.0||^5.0",
+        "pestphp/pest-plugin-laravel": "^4.0||^5.0",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan-deprecation-rules": "^2.0",
-        "phpstan/phpstan-phpunit": "^2.0",
-        "spatie/laravel-ray": "^1.35"
+        "phpstan/phpstan-phpunit": "^2.0"
+    },
+    "suggest": {
+        "inertiajs/inertia-laravel": "Share locale data with your pages through the share-inertia-locale middleware."
     },
     "autoload": {
         "psr-4": {
@@ -50,8 +62,7 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Enes\\TranslatedRoutes\\Tests\\": "tests/",
-            "Workbench\\App\\": "workbench/app/"
+            "Enes\\TranslatedRoutes\\Tests\\": "tests/"
         }
     },
     "scripts": {
@@ -78,7 +89,5 @@
                 "TranslatedRoutes": "Enes\\TranslatedRoutes\\Facades\\TranslatedRoutes"
             }
         }
-    },
-    "minimum-stability": "dev",
-    "prefer-stable": true
+    }
 }

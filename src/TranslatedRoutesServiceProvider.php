@@ -2,17 +2,20 @@
 
 namespace Enes\TranslatedRoutes;
 
-use Enes\TranslatedRoutes\Commands\ClearTranslatedRoutesCache;
+use Closure;
 use Enes\TranslatedRoutes\Commands\ExportTranslatedRoutes;
 use Enes\TranslatedRoutes\Commands\ListTranslatedRoutes;
-use Enes\TranslatedRoutes\Commands\ProfileTranslatedRoutes;
+use Enes\TranslatedRoutes\Commands\SitemapCommand;
 use Enes\TranslatedRoutes\Commands\TranslatedRoutesCommand;
 use Enes\TranslatedRoutes\Commands\ValidateTranslatedRoutes;
 use Enes\TranslatedRoutes\Middleware\ShareInertiaData;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Routing\UrlGenerator;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Compilers\BladeCompiler;
 
 class TranslatedRoutesServiceProvider extends ServiceProvider
 {
@@ -20,9 +23,7 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/translated-routes.php', 'translated-routes');
 
-        $this->app->singleton(TranslatedRoutes::class, function () {
-            return new TranslatedRoutes;
-        });
+        $this->app->singleton(TranslatedRoutes::class);
     }
 
     public function boot(): void
@@ -34,62 +35,89 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
 
             $this->commands([
                 TranslatedRoutesCommand::class,
-                ClearTranslatedRoutesCache::class,
                 ValidateTranslatedRoutes::class,
                 ListTranslatedRoutes::class,
                 ExportTranslatedRoutes::class,
-                ProfileTranslatedRoutes::class,
+                SitemapCommand::class,
             ]);
         }
 
-        $this->registerMiddleware();
-        $this->registerRouteMacros();
-    }
+        $translator = $this->app->make(TranslatedRoutes::class);
 
-    protected function registerMiddleware(): void
-    {
-        $router = $this->app->make(Router::class);
-        $router->aliasMiddleware('share-inertia-locale', ShareInertiaData::class);
-    }
+        // Read it now: once a request sets its locale, config('app.locale') follows that locale.
+        $translator->defaultLocale();
 
-    protected function registerRouteMacros(): void
-    {
-        // Route translate macro for individual routes
-        Route::macro('translate', function () {
-            $route = $this;
-            $originalUri = $route->uri();
+        // Route files load while the app boots: expand ->translate() once they are all in,
+        // so the order of ->translate() and ->name()/->middleware() does not matter.
+        if (! $this->app->isBooted()) {
+            $translator->defer();
+            $this->app->booted(fn () => $translator->expandPending());
+        }
 
-            $translatedUri = app(TranslatedRoutes::class)->translate($originalUri);
+        $this->registerMacros();
 
-            $route->setUri($translatedUri);
+        // The URL decides the locale: /tr/... sets "tr" before middleware and controllers run.
+        $this->app->make('events')->listen(RouteMatched::class, function (RouteMatched $event) {
+            $locale = $event->route->getAction(TranslatedRoutes::ACTION_LOCALE);
 
-            return $route;
+            if (is_string($locale)) {
+                App::setLocale($locale);
+            }
         });
 
-        // Note: RouteRegistrar does not support macros in Laravel
-        // Users should use one of these patterns instead:
-        // 1. Route::translateGroup(['middleware' => 'auth'], function() {...})
-        // 2. Individual routes: Route::get(...)->translate()
-        // 3. Inside group: Route::group(function() { Route::get(...)->translate(); })
+        // route('about') resolves to "about.{current locale}" when only the localized names exist.
+        // Laravel keeps one resolver (Folio sets one too): register after every provider booted
+        // and hand other names to the resolver that was there.
+        $this->app->booted(function () {
+            /** @var UrlGenerator $url */
+            $url = $this->app->make('url');
 
-        // Router translateGroup macro for translating all routes in a group
-        RouteFacade::macro('translateGroup', function (array $attributes, \Closure $callback) {
-            $router = app('router');
+            $previous = static::previousResolver($url);
 
-            // Get count of routes before adding new ones
-            $beforeCount = count($router->getRoutes()->getRoutes());
-            // Register the group
-            RouteFacade::group($attributes, $callback);
+            $url->resolveMissingNamedRoutesUsing(function (string $name, mixed $parameters, bool $absolute) use ($url, $previous) {
+                $localized = $name.'.'.App::getLocale();
 
-            // Get all routes and translate the newly added ones
-            $allRoutes = $router->getRoutes()->getRoutes();
-            $newRoutes = array_slice($allRoutes, $beforeCount);
+                if ($this->app->make(Router::class)->has($localized)) {
+                    return $url->route($localized, $parameters, $absolute);
+                }
 
-            foreach ($newRoutes as $route) {
-                $originalUri = $route->uri();
-                $translatedUri = app(TranslatedRoutes::class)->translate($originalUri);
-                $route->setUri($translatedUri);
-            }
+                return $previous ? $previous($name, $parameters, $absolute) : null;
+            });
+        });
+
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
+            $blade->directive('hreflang', fn () => '<?php echo app(\\'.TranslatedRoutes::class.'::class)->hreflang(); ?>');
+        });
+
+        $this->app->make(Router::class)->aliasMiddleware('share-inertia-locale', ShareInertiaData::class);
+    }
+
+    /**
+     * The resolver set before ours, if Laravel still keeps it where we look. Laravel has no
+     * getter, so this reads a protected property; if that ever moves, route('about') keeps
+     * working and only the hand-off to the other package's resolver is lost. The laravel-next
+     * CI job runs the suite against Laravel's development branch to catch that early.
+     */
+    protected static function previousResolver(object $url): ?callable
+    {
+        if (! property_exists($url, 'missingNamedRouteResolver')) {
+            return null;
+        }
+
+        $resolver = (fn () => $this->missingNamedRouteResolver)->call($url);
+
+        return is_callable($resolver) ? $resolver : null;
+    }
+
+    protected function registerMacros(): void
+    {
+        Route::macro('translate', function () {
+            /** @var Route $this */
+            return app(TranslatedRoutes::class)->localize($this);
+        });
+
+        Router::macro('translateGroup', function (array $attributes, Closure|array|string $routes) {
+            app(TranslatedRoutes::class)->group($attributes, $routes);
         });
     }
 }

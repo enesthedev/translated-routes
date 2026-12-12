@@ -2,69 +2,45 @@
 
 namespace Enes\TranslatedRoutes\Commands;
 
-use Enes\TranslatedRoutes\Facades\TranslatedRoutes;
+use Enes\TranslatedRoutes\TranslatedRoutes;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Routing\Router;
 
 class ListTranslatedRoutes extends Command
 {
-    public $signature = 'translated-routes:list {--locale= : Show routes for specific locale}';
+    public $signature = 'translated-routes:list
+                        {--locale= : Only the routes of this locale}';
 
-    public $description = 'List all translated routes';
+    public $description = 'List the localized routes created by ->translate() and Route::translateGroup()';
 
-    public function handle(): int
+    public function handle(Router $router): int
     {
-        $locale = $this->option('locale');
-        $locales = $locale ? [$locale] : array_keys(TranslatedRoutes::getSupportedLocales());
+        $only = $this->option('locale');
+        $rows = [];
 
-        $routeCollection = Route::getRoutes();
-        $translatedRoutes = [];
+        foreach ($router->getRoutes()->getRoutes() as $route) {
+            $locale = $route->getAction(TranslatedRoutes::ACTION_LOCALE);
 
-        foreach ($routeCollection->getRoutes() as $route) {
-            $uri = $route->uri();
-            $name = $route->getName();
-            $methods = implode('|', $route->methods());
-
-            if ($uri === '/') {
+            if ($locale === null || (is_string($only) && $only !== '' && $locale !== $only)) {
                 continue;
             }
 
-            foreach ($locales as $loc) {
-                $translatedUri = TranslatedRoutes::translate($uri, $loc);
-
-                $translatedRoutes[] = [
-                    'method' => $methods,
-                    'uri' => $translatedUri,
-                    'name' => $name ?? '-',
-                    'locale' => $loc,
-                ];
-            }
+            $rows[] = [
+                implode('|', $route->methods()),
+                $locale,
+                $route->getAction(TranslatedRoutes::ACTION_KEY),
+                $route->uri(),
+                $route->getName() ?? '',
+            ];
         }
 
-        if (empty($translatedRoutes)) {
-            $this->info('No translated routes found.');
+        if ($rows === []) {
+            $this->warn('No translated routes found.');
 
             return self::SUCCESS;
         }
 
-        // Sort by locale and URI
-        usort($translatedRoutes, function ($a, $b) {
-            if ($a['locale'] === $b['locale']) {
-                return strcmp($a['uri'], $b['uri']);
-            }
-
-            return strcmp($a['locale'], $b['locale']);
-        });
-
-        $this->table(
-            ['Method', 'URI', 'Name', 'Locale'],
-            array_map(fn ($route) => [
-                $route['method'],
-                $route['uri'],
-                $route['name'],
-                $route['locale'],
-            ], $translatedRoutes)
-        );
+        $this->table(['Method', 'Locale', 'Key', 'URI', 'Name'], $rows);
 
         return self::SUCCESS;
     }
