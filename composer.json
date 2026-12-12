@@ -29,6 +29,12 @@
             "role": "Developer"
         }
     ],
+    "funding": [
+        {
+            "type": "github",
+            "url": "https://github.com/sponsors/enesthedev"
+        }
+    ],
     "require": {
         "php": "^8.3",
         "illuminate/contracts": "^12.0||^13.0",
