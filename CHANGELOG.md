@@ -2,6 +2,12 @@
 
 All notable changes to `translated-routes` will be documented in this file.
 
+## 4.0.2 - 2026-12-12
+
+### Changed
+
+- The funding link on GitHub and Packagist points to the `enesthedev` GitHub account.
+
 ## 4.0.1 - 2026-12-12
 
 ### Fixed
