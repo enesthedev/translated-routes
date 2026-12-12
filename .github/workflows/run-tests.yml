@@ -88,6 +88,8 @@ jobs:
         run: |
           composer config minimum-stability dev
           composer config prefer-stable true
+          # dev-master matches open security advisories; this job only runs tests.
+          composer config audit.block-insecure false
           # Inertia and Livewire lag behind Laravel's next major; their tests skip without them.
           composer remove inertiajs/inertia-laravel livewire/livewire --dev --no-interaction --no-update
           composer require "laravel/framework:dev-master" "orchestra/testbench:12.x-dev" --dev --no-interaction --no-update
