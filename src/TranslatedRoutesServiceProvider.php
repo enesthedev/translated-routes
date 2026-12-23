@@ -9,7 +9,9 @@ use Enes\TranslatedRoutes\Commands\SitemapCommand;
 use Enes\TranslatedRoutes\Commands\TranslatedRoutesCommand;
 use Enes\TranslatedRoutes\Commands\ValidateTranslatedRoutes;
 use Enes\TranslatedRoutes\Middleware\ShareInertiaData;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\Routing\Events\Routing;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Routing\UrlGenerator;
@@ -19,6 +21,10 @@ use Illuminate\View\Compilers\BladeCompiler;
 
 class TranslatedRoutesServiceProvider extends ServiceProvider
 {
+    private ?Closure $resolver = null;
+
+    private ?Closure $bootResolver = null;
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/translated-routes.php', 'translated-routes');
@@ -65,31 +71,54 @@ class TranslatedRoutesServiceProvider extends ServiceProvider
             }
         });
 
-        // route('about') resolves to "about.{current locale}" when only the localized names exist.
-        // Laravel keeps one resolver (Folio sets one too): register after every provider booted
-        // and hand other names to the resolver that was there.
-        $this->app->booted(function () {
-            /** @var UrlGenerator $url */
-            $url = $this->app->make('url');
-
-            $previous = static::previousResolver($url);
-
-            $url->resolveMissingNamedRoutesUsing(function (string $name, mixed $parameters, bool $absolute) use ($url, $previous) {
-                $localized = $name.'.'.App::getLocale();
-
-                if ($this->app->make(Router::class)->has($localized)) {
-                    return $url->route($localized, $parameters, $absolute);
-                }
-
-                return $previous ? $previous($name, $parameters, $absolute) : null;
-            });
-        });
+        // Laravel keeps one missing-route resolver and each call replaces it (Folio sets one too).
+        // Chain ours after every provider booted, and again before a request is routed or a
+        // command runs, in case another package registered its own in the meantime.
+        $this->app->booted(fn () => $this->chainMissingRouteResolver());
+        $this->app->make('events')->listen([Routing::class, CommandStarting::class], fn () => $this->chainMissingRouteResolver());
 
         $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
             $blade->directive('hreflang', fn () => '<?php echo app(\\'.TranslatedRoutes::class.'::class)->hreflang(); ?>');
         });
 
         $this->app->make(Router::class)->aliasMiddleware('share-inertia-locale', ShareInertiaData::class);
+    }
+
+    /**
+     * route('about') resolves to "about.{current locale}" when only the localized names exist.
+     * Other names go to the resolver that is set now, then to the one set before we booted.
+     */
+    protected function chainMissingRouteResolver(): void
+    {
+        /** @var UrlGenerator $url */
+        $url = $this->app->make('url');
+
+        $previous = static::previousResolver($url);
+
+        if ($this->resolver !== null && ($previous === null || $previous === $this->resolver)) {
+            return;
+        }
+
+        // Only the boot-time resolver is kept besides the current one, so the chain cannot grow
+        // when a long-running worker sees a new resolver on every request.
+        $earlier = $this->bootResolver;
+
+        if ($this->resolver === null && $previous !== null) {
+            $this->bootResolver = $previous(...);
+        }
+
+        $this->resolver = function (string $name, mixed $parameters, bool $absolute) use ($url, $previous, $earlier) {
+            $localized = $name.'.'.App::getLocale();
+
+            if ($this->app->make(Router::class)->has($localized)) {
+                return $url->route($localized, $parameters, $absolute);
+            }
+
+            return ($previous ? $previous($name, $parameters, $absolute) : null)
+                ?? ($earlier ? $earlier($name, $parameters, $absolute) : null);
+        };
+
+        $url->resolveMissingNamedRoutesUsing($this->resolver);
     }
 
     /**

@@ -2,6 +2,12 @@
 
 All notable changes to `translated-routes` will be documented in this file.
 
+## 4.0.3 - 2026-12-23
+
+### Fixed
+
+- `route('about')` threw `Route [about] not defined` when another package called `URL::resolveMissingNamedRoutesUsing()` after this one. Resolvers are now chained whatever the registration order: localized names first, then the other package's resolver, then the one set before this package booted.
+
 ## 4.0.2 - 2026-12-12
 
 ### Changed

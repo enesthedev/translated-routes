@@ -381,7 +381,7 @@ non_localized_url('/tr/about?page=2');               // '/about?page=2'
 - **Order:** the localized copies keep the original route's place, so a catch-all like `Route::get('{page}', ...)` declared later does not swallow them.
 - **Leading parameters:** with the default locale unprefixed, a translated route that starts with a parameter (`{category}/{slug}`) does not swallow other locales' URLs: `/tr/...` still reaches the Turkish routes.
 - **Chaining in route files:** `->name()`, `->middleware()` and `->where()` after `->translate()` apply to every locale, because routes are copied once all route files have loaded. Routes registered after boot (in a test, say) are copied right away, so call `->translate()` last there.
-- **`route()` fallback:** the package chains any `URL::resolveMissingNamedRoutesUsing()` callback registered before it (Folio's, for example). A package that registers one later replaces it; use the suffixed names (`about.tr`) then.
+- **`route()` fallback:** the package chains `URL::resolveMissingNamedRoutesUsing()` callbacks (Folio's, for example) instead of replacing them, whether they are registered before or after it. Localized names are tried first, then the other callback. Laravel keeps only one callback, so if several packages register one after this package, only the last of those is kept.
 - **Not covered:** this package does not translate page content (use `__()`) or store slugs in the database. For per-locale database slugs, use a translatable model package for the slugs and this one for the fixed segments.
 
 ## Upgrading from 3.x
